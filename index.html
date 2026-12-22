@@ -1,0 +1,1076 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Дворец памяти</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      --panel-bg: rgba(15, 18, 26, 0.86);
+      --panel-border: rgba(255, 255, 255, 0.16);
+      --accent: #38bdf8;
+      --accent-warm: #f59e0b;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #000;
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      touch-action: none;
+    }
+
+    /* Основной холст */
+    #palaceCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+    }
+    #palaceCanvas.dragging {
+      cursor: grabbing;
+    }
+    #palaceCanvas.move-mode {
+      cursor: move;
+    }
+
+    /* Навигация / хлебные крошки слева сверху */
+    .top-left-nav {
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .nav-pill {
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      backdrop-filter: blur(10px);
+      color: var(--text-main);
+      padding: 7px 12px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 500;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .back-btn {
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .back-btn:hover {
+      background: rgba(56, 189, 248, 0.2);
+      border-color: var(--accent);
+    }
+
+    /* Верхняя шторка */
+    .drawer-wrapper {
+      position: fixed;
+      top: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 30;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      width: min(320px, calc(100vw - 90px));
+      pointer-events: none;
+    }
+
+    .drawer-panel {
+      width: 100%;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-top: none;
+      border-radius: 0 0 16px 16px;
+      backdrop-filter: blur(14px);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      transform: translateY(-100%);
+      transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+      pointer-events: auto;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+
+    .drawer-wrapper.open .drawer-panel {
+      transform: translateY(0);
+    }
+
+    .drawer-handle {
+      pointer-events: auto;
+      margin-top: -1px;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-top: none;
+      border-radius: 0 0 12px 12px;
+      padding: 5px 20px 6px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      backdrop-filter: blur(10px);
+      transform: translateY(0);
+      transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), background 0.15s;
+    }
+
+    .drawer-wrapper:not(.open) .drawer-handle {
+      transform: translateY(-100%);
+      position: fixed;
+      top: 0;
+      transform: translateY(0);
+    }
+
+    .drawer-handle:hover {
+      background: rgba(30, 38, 54, 0.95);
+    }
+
+    .handle-bar {
+      width: 34px;
+      height: 4px;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.45);
+    }
+
+    .handle-label {
+      font-size: 11px;
+      color: var(--text-muted);
+      letter-spacing: 0.3px;
+    }
+
+    .drawer-option {
+      width: 100%;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      color: var(--text-main);
+      padding: 10px 12px;
+      font-size: 14px;
+      text-align: left;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+
+    .drawer-option:not(.disabled):hover {
+      background: rgba(56, 189, 248, 0.18);
+      border-color: rgba(56, 189, 248, 0.5);
+    }
+
+    .drawer-option.disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
+
+    .badge-soon {
+      font-size: 10px;
+      text-transform: uppercase;
+      padding: 2px 6px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.1);
+      color: var(--text-muted);
+    }
+
+    /* Правая панель инструментов */
+    .right-toolbar {
+      position: fixed;
+      top: 50%;
+      right: 12px;
+      transform: translateY(-50%);
+      z-index: 25;
+      width: 52px;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 16px;
+      backdrop-filter: blur(12px);
+      padding: 8px 6px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+    }
+
+    .tool-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text-main);
+      font-size: 17px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .tool-btn:hover {
+      background: rgba(255, 255, 255, 0.14);
+    }
+
+    .tool-btn.active {
+      background: rgba(245, 158, 11, 0.25);
+      border-color: var(--accent-warm);
+      color: #fde68a;
+      box-shadow: 0 0 12px rgba(245, 158, 11, 0.35);
+    }
+
+    .tool-divider {
+      width: 26px;
+      height: 1px;
+      background: var(--panel-border);
+      margin: 2px 0;
+    }
+
+    /* Индикатор состояния и радиуса внизу слева */
+    .status-bar {
+      position: fixed;
+      bottom: 12px;
+      left: 12px;
+      z-index: 20;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      pointer-events: none;
+    }
+
+    .status-chip {
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      backdrop-filter: blur(8px);
+      padding: 5px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    .status-chip strong {
+      color: var(--text-main);
+      font-weight: 600;
+    }
+
+    /* Всплывающая подсказка */
+    .toast {
+      position: fixed;
+      bottom: 54px;
+      left: 50%;
+      transform: translateX(-50%) translateY(16px);
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      color: var(--text-main);
+      padding: 8px 14px;
+      border-radius: 10px;
+      font-size: 13px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s, transform 0.2s;
+      z-index: 40;
+      text-align: center;
+      max-width: 82vw;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Панель текста внутри заметки (уровень «Океан») */
+    .note-editor-card {
+      position: fixed;
+      bottom: 14px;
+      right: 76px;
+      left: 12px;
+      max-width: 420px;
+      z-index: 25;
+      background: rgba(6, 30, 54, 0.9);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 14px;
+      backdrop-filter: blur(12px);
+      padding: 10px 12px;
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+    }
+
+    .note-editor-card.visible {
+      display: flex;
+    }
+
+    .note-editor-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .note-title-input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      border-bottom: 1px solid rgba(56, 189, 248, 0.3);
+      color: #e0f2fe;
+      font-size: 14px;
+      font-weight: 600;
+      padding: 3px 2px;
+      outline: none;
+      user-select: text;
+    }
+
+    .note-body-input {
+      width: 100%;
+      min-height: 78px;
+      max-height: 160px;
+      resize: vertical;
+      background: rgba(0, 0, 0, 0.25);
+      border: 1px solid rgba(56, 189, 248, 0.22);
+      border-radius: 8px;
+      color: #f0f9ff;
+      font-size: 13px;
+      line-height: 1.4;
+      padding: 8px;
+      outline: none;
+      font-family: inherit;
+      user-select: text;
+    }
+
+    .mini-close-btn {
+      background: rgba(255, 255, 255, 0.08);
+      border: none;
+      color: #bae6fd;
+      border-radius: 6px;
+      padding: 3px 8px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Холст Дворца памяти -->
+  <canvas id="palaceCanvas"></canvas>
+
+  <!-- Левая верхняя навигация -->
+  <div class="top-left-nav">
+    <button id="backBtn" class="nav-pill back-btn" style="display: none;">← Галактика</button>
+    <div id="sceneLabel" class="nav-pill">🌌 Галактика</div>
+  </div>
+
+  <!-- Верхняя шторка создания заметок -->
+  <div id="drawerWrapper" class="drawer-wrapper">
+    <div class="drawer-panel" id="drawerPanel">
+      <button class="drawer-option" data-type="empty">
+        <span>📦 Пустая заметка</span>
+      </button>
+      <button class="drawer-option disabled" data-type="table" disabled>
+        <span>📊 Табличная заметка</span>
+        <span class="badge-soon">скоро</span>
+      </button>
+      <button class="drawer-option disabled" data-type="graph" disabled>
+        <span>🕸️ Граф заметка</span>
+        <span class="badge-soon">скоро</span>
+      </button>
+      <button class="drawer-option disabled" data-type="folder" disabled>
+        <span>📁 Папка заметок</span>
+        <span class="badge-soon">скоро</span>
+      </button>
+      <button class="drawer-option disabled" data-type="file" disabled>
+        <span>📎 Файловая заметка</span>
+        <span class="badge-soon">скоро</span>
+      </button>
+    </div>
+    <div id="drawerHandle" class="drawer-handle" title="Потяните или нажмите, чтобы создать заметку">
+      <div class="handle-bar"></div>
+      <div class="handle-label">Создать</div>
+    </div>
+  </div>
+
+  <!-- Правая панель инструментов -->
+  <aside class="right-toolbar">
+    <button id="moveToolBtn" class="tool-btn" title="Инструмент перемещения">✋</button>
+    <button id="noteTextBtn" class="tool-btn" title="Текст заметки" style="display: none;">📝</button>
+    <div class="tool-divider"></div>
+    <button id="zoomInBtn" class="tool-btn" title="Приблизить">＋</button>
+    <button id="zoomOutBtn" class="tool-btn" title="Отдалить">－</button>
+    <button id="centerBtn" class="tool-btn" title="В центр">◎</button>
+  </aside>
+
+  <!-- Редактор текста внутри «Океана» -->
+  <div id="noteEditorCard" class="note-editor-card">
+    <div class="note-editor-header">
+      <input id="noteTitleInput" class="note-title-input" type="text" placeholder="Название заметки..." />
+      <button id="hideEditorBtn" class="mini-close-btn">Свернуть</button>
+    </div>
+    <textarea id="noteBodyInput" class="note-body-input" placeholder="Текст вашей заметки..."></textarea>
+  </div>
+
+  <!-- Статус-бар -->
+  <div class="status-bar">
+    <div class="status-chip">Радиус: <strong id="radiusVal">260</strong> / 1000 px</div>
+    <div class="status-chip">Масштаб: <strong id="zoomVal">100%</strong></div>
+  </div>
+
+  <!-- Всплывающая подсказка -->
+  <div id="toast" class="toast"></div>
+
+  <script>
+    // Инициализация Telegram Mini App
+    const tg = window.Telegram?.WebApp;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+    }
+
+    // Константы пространства
+    const MIN_RADIUS = 260;
+    const MAX_RADIUS = 1000;
+    const BOUNDARY_PADDING = 50;
+    const GRID_STEP = 40;
+    const OBJ_RADIUS = 30;
+    const MIN_ZOOM = 0.25;
+    const MAX_ZOOM = 3.0;
+
+    // Фабрика сцен (Галактика и внутренние Океаны)
+    function createScene(theme, title = 'Галактика') {
+      return {
+        theme, // 'galaxy' | 'ocean'
+        title,
+        radius: MIN_RADIUS,
+        targetRadius: MIN_RADIUS,
+        objects: [],
+        cam: { x: 0, y: 0, zoom: 1 }
+      };
+    }
+
+    // Состояние приложения
+    const state = {
+      rootScene: createScene('galaxy', 'Галактика'),
+      sceneStack: [], // стек для навигации внутрь/назад
+      moveToolActive: false,
+      selectedObjectId: null,
+      noteCounter: 0
+    };
+
+    function getCurrentScene() {
+      return state.sceneStack.length > 0
+        ? state.sceneStack[state.sceneStack.length - 1].innerScene
+        : state.rootScene;
+    }
+
+    function getCurrentNoteObj() {
+      return state.sceneStack.length > 0
+        ? state.sceneStack[state.sceneStack.length - 1]
+        : null;
+    }
+
+    // DOM-элементы
+    const canvas = document.getElementById('palaceCanvas');
+    const ctx = canvas.getContext('2d');
+    const drawerWrapper = document.getElementById('drawerWrapper');
+    const drawerHandle = document.getElementById('drawerHandle');
+    const moveToolBtn = document.getElementById('moveToolBtn');
+    const noteTextBtn = document.getElementById('noteTextBtn');
+    const zoomInBtn = document.getElementById('zoomInBtn');
+    const zoomOutBtn = document.getElementById('zoomOutBtn');
+    const centerBtn = document.getElementById('centerBtn');
+    const backBtn = document.getElementById('backBtn');
+    const sceneLabel = document.getElementById('sceneLabel');
+    const radiusVal = document.getElementById('radiusVal');
+    const zoomVal = document.getElementById('zoomVal');
+    const toastEl = document.getElementById('toast');
+    const noteEditorCard = document.getElementById('noteEditorCard');
+    const noteTitleInput = document.getElementById('noteTitleInput');
+    const noteBodyInput = document.getElementById('noteBodyInput');
+    const hideEditorBtn = document.getElementById('hideEditorBtn');
+
+    // Утилита подсказок
+    let toastTimer = null;
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+    }
+
+    // Настройка DPR и размера холста
+    let viewW = window.innerWidth;
+    let viewH = window.innerHeight;
+    function resizeCanvas() {
+      const dpr = window.devicePixelRatio || 1;
+      viewW = window.innerWidth;
+      viewH = window.innerHeight;
+      canvas.width = Math.floor(viewW * dpr);
+      canvas.height = Math.floor(viewH * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    // Преобразование координат
+    function worldToScreen(wx, wy) {
+      const { cam } = getCurrentScene();
+      return {
+        x: viewW / 2 + (wx - cam.x) * cam.zoom,
+        y: viewH / 2 + (wy - cam.y) * cam.zoom
+      };
+    }
+
+    function screenToWorld(sx, sy) {
+      const { cam } = getCurrentScene();
+      return {
+        x: (sx - viewW / 2) / cam.zoom + cam.x,
+        y: (sy - viewH / 2) / cam.zoom + cam.y
+      };
+    }
+
+    // Пересчёт динамического радиуса области
+    function updateSceneBounds(scene, immediateExpand = false) {
+      let maxOuterDist = 0;
+      for (const obj of scene.objects) {
+        const dist = Math.hypot(obj.x, obj.y) + OBJ_RADIUS;
+        if (dist > maxOuterDist) maxOuterDist = dist;
+      }
+
+      const desired = Math.min(
+        MAX_RADIUS,
+        Math.max(MIN_RADIUS, maxOuterDist + BOUNDARY_PADDING)
+      );
+      scene.targetRadius = desired;
+
+      // Если объект касается грани — расширяем мгновенно, чтобы край не отставал
+      if (immediateExpand && desired > scene.radius) {
+        scene.radius = desired;
+      }
+    }
+
+    // Обновление UI панелей
+    function syncUI() {
+      const scene = getCurrentScene();
+      const noteObj = getCurrentNoteObj();
+
+      moveToolBtn.classList.toggle('active', state.moveToolActive);
+      canvas.classList.toggle('move-mode', state.moveToolActive);
+
+      if (noteObj) {
+        backBtn.style.display = 'flex';
+        sceneLabel.textContent = `🌊 ${noteObj.title}`;
+        noteTextBtn.style.display = 'flex';
+        noteTitleInput.value = noteObj.title;
+        noteBodyInput.value = noteObj.text;
+      } else {
+        backBtn.style.display = 'none';
+        sceneLabel.textContent = '🌌 Галактика';
+        noteTextBtn.style.display = 'none';
+        noteEditorCard.classList.remove('visible');
+      }
+
+      radiusVal.textContent = Math.round(scene.radius);
+      zoomVal.textContent = `${Math.round(scene.cam.zoom * 100)}%`;
+    }
+
+    // Создание «Пустой заметки»
+    function createEmptyNote() {
+      const scene = getCurrentScene();
+      state.noteCounter += 1;
+      const title = `Заметка #${state.noteCounter}`;
+
+      const newObj = {
+        id: 'note_' + Date.now() + '_' + Math.random().toString(16).slice(2),
+        type: 'empty',
+        title,
+        text: '',
+        x: 0, // Появляется поверх центрального Солнца
+        y: 0,
+        innerScene: createScene('ocean', title)
+      };
+
+      scene.objects.push(newObj);
+      state.selectedObjectId = newObj.id;
+      state.moveToolActive = true; // Автоматически включаем инструмент перемещения
+      drawerWrapper.classList.remove('open');
+
+      updateSceneBounds(scene, true);
+      syncUI();
+      showToast('Заметка создана поверх Солнца. Перетащите её на поле');
+    }
+
+    // Шторка: клик и потягивание вниз
+    let drawerDragStartY = null;
+    drawerHandle.addEventListener('pointerdown', (e) => {
+      drawerDragStartY = e.clientY;
+    });
+    window.addEventListener('pointerup', (e) => {
+      if (drawerDragStartY === null) return;
+      const dy = e.clientY - drawerDragStartY;
+      drawerDragStartY = null;
+      if (dy > 24) {
+        drawerWrapper.classList.add('open');
+      } else if (dy < -24) {
+        drawerWrapper.classList.remove('open');
+      } else {
+        drawerWrapper.classList.toggle('open');
+      }
+    });
+
+    document.querySelectorAll('.drawer-option').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (btn.classList.contains('disabled')) return;
+        if (btn.dataset.type === 'empty') {
+          createEmptyNote();
+        }
+      });
+    });
+
+    // Кнопки правой панели
+    moveToolBtn.addEventListener('click', () => {
+      state.moveToolActive = !state.moveToolActive;
+      syncUI();
+      showToast(state.moveToolActive ? 'Инструмент перемещения включён' : 'Инструмент перемещения выключен');
+    });
+
+    noteTextBtn.addEventListener('click', () => {
+      noteEditorCard.classList.toggle('visible');
+    });
+
+    hideEditorBtn.addEventListener('click', () => {
+      noteEditorCard.classList.remove('visible');
+    });
+
+    noteTitleInput.addEventListener('input', () => {
+      const noteObj = getCurrentNoteObj();
+      if (!noteObj) return;
+      noteObj.title = noteTitleInput.value || 'Без названия';
+      noteObj.innerScene.title = noteObj.title;
+      sceneLabel.textContent = `🌊 ${noteObj.title}`;
+    });
+
+    noteBodyInput.addEventListener('input', () => {
+      const noteObj = getCurrentNoteObj();
+      if (noteObj) noteObj.text = noteBodyInput.value;
+    });
+
+    function zoomBy(factor, cx = viewW / 2, cy = viewH / 2) {
+      const scene = getCurrentScene();
+      const before = screenToWorld(cx, cy);
+      scene.cam.zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, scene.cam.zoom * factor));
+      scene.cam.x = before.x - (cx - viewW / 2) / scene.cam.zoom;
+      scene.cam.y = before.y - (cy - viewH / 2) / scene.cam.zoom;
+      syncUI();
+    }
+
+    zoomInBtn.addEventListener('click', () => zoomBy(1.2));
+    zoomOutBtn.addEventListener('click', () => zoomBy(1 / 1.2));
+    centerBtn.addEventListener('click', () => {
+      const scene = getCurrentScene();
+      scene.cam.x = 0;
+      scene.cam.y = 0;
+      scene.cam.zoom = 1;
+      syncUI();
+    });
+
+    // Назад в Галактику
+    backBtn.addEventListener('click', () => {
+      if (state.sceneStack.length > 0) {
+        state.sceneStack.pop();
+        state.moveToolActive = false;
+        state.selectedObjectId = null;
+        noteEditorCard.classList.remove('visible');
+        syncUI();
+      }
+    });
+
+    // Поиск объекта под курсором (сверху вниз по порядку отрисовки)
+    function hitTestObject(wx, wy) {
+      const { objects } = getCurrentScene();
+      for (let i = objects.length - 1; i >= 0; i--) {
+        const obj = objects[i];
+        if (Math.hypot(wx - obj.x, wy - obj.y) <= OBJ_RADIUS + 6) {
+          return obj;
+        }
+      }
+      return null;
+    }
+
+    // Управление указателями (мышь + мультитач pinch-to-zoom)
+    const activePointers = new Map();
+    let interaction = null; // { mode: 'dragObj' | 'pan', obj, startX, startY, offsetX, offsetY, moved }
+    let lastPinchDist = null;
+
+    canvas.addEventListener('pointerdown', (e) => {
+      canvas.setPointerCapture(e.pointerId);
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      // Если 2 пальца — переходим в pinch-to-zoom
+      if (activePointers.size === 2) {
+        interaction = null;
+        const pts = [...activePointers.values()];
+        lastPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        return;
+      }
+
+      // Закрываем шторку при клике на поле
+      if (drawerWrapper.classList.contains('open')) {
+        drawerWrapper.classList.remove('open');
+      }
+
+      const worldPt = screenToWorld(e.clientX, e.clientY);
+      const hitObj = hitTestObject(worldPt.x, worldPt.y);
+
+      if (hitObj) {
+        state.selectedObjectId = hitObj.id;
+        interaction = {
+          mode: state.moveToolActive ? 'dragObj' : 'tapObj',
+          obj: hitObj,
+          startX: e.clientX,
+          startY: e.clientY,
+          offsetX: worldPt.x - hitObj.x,
+          offsetY: worldPt.y - hitObj.y,
+          moved: false
+        };
+      } else {
+        const scene = getCurrentScene();
+        interaction = {
+          mode: 'pan',
+          startX: e.clientX,
+          startY: e.clientY,
+          camStartX: scene.cam.x,
+          camStartY: scene.cam.y,
+          moved: false
+        };
+        canvas.classList.add('dragging');
+      }
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (!activePointers.has(e.pointerId)) return;
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      // Pinch-to-zoom
+      if (activePointers.size === 2) {
+        const pts = [...activePointers.values()];
+        const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        if (lastPinchDist && dist > 10) {
+          const midX = (pts[0].x + pts[1].x) / 2;
+          const midY = (pts[0].y + pts[1].y) / 2;
+          zoomBy(dist / lastPinchDist, midX, midY);
+        }
+        lastPinchDist = dist;
+        return;
+      }
+
+      if (!interaction) return;
+      const dx = e.clientX - interaction.startX;
+      const dy = e.clientY - interaction.startY;
+      if (Math.hypot(dx, dy) > 6) {
+        interaction.moved = true;
+      }
+
+      const scene = getCurrentScene();
+
+      if (interaction.mode === 'dragObj' && interaction.moved) {
+        const worldPt = screenToWorld(e.clientX, e.clientY);
+        let nx = worldPt.x - interaction.offsetX;
+        let ny = worldPt.y - interaction.offsetY;
+
+        // Ограничение максимального радиуса поля (1000 px с учётом 50 px запаса и размера коробки)
+        const maxCenterDist = MAX_RADIUS - BOUNDARY_PADDING - OBJ_RADIUS;
+        const dist = Math.hypot(nx, ny);
+        if (dist > maxCenterDist) {
+          const scale = maxCenterDist / dist;
+          nx *= scale;
+          ny *= scale;
+        }
+
+        interaction.obj.x = nx;
+        interaction.obj.y = ny;
+
+        // Динамическое расширение при касании грани / пересчёт радиуса
+        updateSceneBounds(scene, true);
+      } else if (interaction.mode === 'pan') {
+        scene.cam.x = interaction.camStartX - dx / scene.cam.zoom;
+        scene.cam.y = interaction.camStartY - dy / scene.cam.zoom;
+      }
+    });
+
+    function endPointer(e) {
+      activePointers.delete(e.pointerId);
+      if (activePointers.size < 2) lastPinchDist = null;
+      canvas.classList.remove('dragging');
+
+      if (!interaction) return;
+
+      // Обработка клика (без перетаскивания) по объекту
+      if (!interaction.moved && interaction.obj) {
+        if (state.moveToolActive) {
+          // 1-й клик: выключаем инструмент перемещения
+          state.moveToolActive = false;
+          syncUI();
+          showToast('Перемещение выключено. Нажмите ещё раз, чтобы войти внутрь');
+        } else {
+          // 2-й клик: заходим внутрь заметки (Океан)
+          state.sceneStack.push(interaction.obj);
+          state.selectedObjectId = null;
+          noteEditorCard.classList.add('visible');
+          syncUI();
+          showToast(`Внутри «${interaction.obj.title}» (Океан)`);
+        }
+      } else if (interaction.mode === 'dragObj') {
+        // После отпускания пересчитываем область (если объект приблизили — плавно сожмётся)
+        updateSceneBounds(getCurrentScene(), false);
+      }
+
+      interaction = null;
+    }
+
+    canvas.addEventListener('pointerup', endPointer);
+    canvas.addEventListener('pointercancel', endPointer);
+
+    // Зум колёсиком мыши
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+      zoomBy(factor, e.clientX, e.clientY);
+    }, { passive: false });
+
+    // Отрисовка Солнца в центре
+    function drawSun(ctx) {
+      const t = performance.now() * 0.0015;
+      const pulse = 1 + Math.sin(t) * 0.04;
+
+      // Свечение
+      const glow = ctx.createRadialGradient(0, 0, 10, 0, 0, 72 * pulse);
+      glow.addColorStop(0, 'rgba(255, 214, 102, 0.95)');
+      glow.addColorStop(0.45, 'rgba(245, 158, 11, 0.45)');
+      glow.addColorStop(1, 'rgba(245, 158, 11, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, 0, 72 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Лучи
+      ctx.save();
+      ctx.rotate(t * 0.2);
+      ctx.strokeStyle = 'rgba(253, 224, 71, 0.55)';
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 12; i++) {
+        const angle = (i * Math.PI) / 6;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(angle) * 34, Math.sin(angle) * 34);
+        ctx.lineTo(Math.cos(angle) * 46, Math.sin(angle) * 46);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Диск Солнца
+      const core = ctx.createRadialGradient(-6, -6, 4, 0, 0, 28);
+      core.addColorStop(0, '#fef9c3');
+      core.addColorStop(0.6, '#facc15');
+      core.addColorStop(1, '#ea580c');
+      ctx.fillStyle = core;
+      ctx.beginPath();
+      ctx.arc(0, 0, 28, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Отрисовка «Коробки» (Пустая заметка — временная векторная иконка)
+    function drawBoxNote(ctx, obj, isSelected) {
+      ctx.save();
+      ctx.translate(obj.x, obj.y);
+
+      // Подсветка, если коробка выбрана или активен режим перемещения
+      if (isSelected && state.moveToolActive) {
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.arc(0, 0, OBJ_RADIUS + 8, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // Изометрическая коробка
+      // Верхняя грань
+      ctx.fillStyle = '#eab376';
+      ctx.beginPath();
+      ctx.moveTo(0, -24);
+      ctx.lineTo(24, -12);
+      ctx.lineTo(0, 0);
+      ctx.lineTo(-24, -12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#78350f';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // Левая грань
+      ctx.fillStyle = '#c98a4b';
+      ctx.beginPath();
+      ctx.moveTo(-24, -12);
+      ctx.lineTo(0, 0);
+      ctx.lineTo(0, 24);
+      ctx.lineTo(-24, 12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Правая грань
+      ctx.fillStyle = '#a46b35';
+      ctx.beginPath();
+      ctx.moveTo(24, -12);
+      ctx.lineTo(0, 0);
+      ctx.lineTo(0, 24);
+      ctx.lineTo(24, 12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Скотч на крышке
+      ctx.strokeStyle = 'rgba(255, 245, 220, 0.7)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-11, -18);
+      ctx.lineTo(11, -6);
+      ctx.stroke();
+
+      // Подпись под коробкой
+      ctx.fillStyle = 'rgba(248, 250, 252, 0.92)';
+      ctx.font = '500 12px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(obj.title, 0, 40);
+
+      ctx.restore();
+    }
+
+    // Главный цикл рендера
+    function render() {
+      const scene = getCurrentScene();
+
+      // Плавное изменение радиуса (сжатие/расширение)
+      const diff = scene.targetRadius - scene.radius;
+      if (Math.abs(diff) > 0.3) {
+        scene.radius += diff * 0.14;
+        radiusVal.textContent = Math.round(scene.radius);
+      } else {
+        scene.radius = scene.targetRadius;
+      }
+
+      const isOcean = scene.theme === 'ocean';
+
+      // Внешний фон (за пределами активного радиуса)
+      ctx.fillStyle = isOcean ? '#021222' : '#000000';
+      ctx.fillRect(0, 0, viewW, viewH);
+
+      ctx.save();
+      ctx.translate(viewW / 2, viewH / 2);
+      ctx.scale(scene.cam.zoom, scene.cam.zoom);
+      ctx.translate(-scene.cam.x, -scene.cam.y);
+
+      const R = scene.radius;
+
+      // Ограничиваем сетку областью текущего радиуса
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(0, 0, R, 0, Math.PI * 2);
+      ctx.clip();
+
+      // Фон внутри активного поля
+      ctx.fillStyle = isOcean ? '#062c4f' : '#050507';
+      ctx.fillRect(-R, -R, R * 2, R * 2);
+
+      // Клетка (белая для Галактики, голубая для Океана)
+      ctx.strokeStyle = isOcean
+        ? 'rgba(125, 211, 252, 0.28)'
+        : 'rgba(255, 255, 255, 0.22)';
+      ctx.lineWidth = 1 / scene.cam.zoom;
+
+      const start = -Math.ceil(R / GRID_STEP) * GRID_STEP;
+      const end = Math.ceil(R / GRID_STEP) * GRID_STEP;
+
+      ctx.beginPath();
+      for (let x = start; x <= end; x += GRID_STEP) {
+        ctx.moveTo(x, -R);
+        ctx.lineTo(x, R);
+      }
+      for (let y = start; y <= end; y += GRID_STEP) {
+        ctx.moveTo(-R, y);
+        ctx.lineTo(R, y);
+      }
+      ctx.stroke();
+
+      // Оси центра
+      ctx.strokeStyle = isOcean
+        ? 'rgba(186, 230, 253, 0.35)'
+        : 'rgba(255, 255, 255, 0.32)';
+      ctx.beginPath();
+      ctx.moveTo(-R, 0); ctx.lineTo(R, 0);
+      ctx.moveTo(0, -R); ctx.lineTo(0, R);
+      ctx.stroke();
+
+      ctx.restore();
+
+      // Видимая граница активной области
+      ctx.strokeStyle = isOcean
+        ? 'rgba(56, 189, 248, 0.75)'
+        : 'rgba(255, 255, 255, 0.65)';
+      ctx.lineWidth = 2 / scene.cam.zoom;
+      ctx.beginPath();
+      ctx.arc(0, 0, R, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Максимальный предел (1000 px) — еле заметный пунктир, если приблизились
+      if (R > MAX_RADIUS - 180) {
+        ctx.strokeStyle = 'rgba(248, 113, 113, 0.35)';
+        ctx.lineWidth = 1.5 / scene.cam.zoom;
+        ctx.setLineDash([8 / scene.cam.zoom, 8 / scene.cam.zoom]);
+        ctx.beginPath();
+        ctx.arc(0, 0, MAX_RADIUS, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // Центральное Солнце (в Галактике) или маяк/ядро (в Океане)
+      if (!isOcean) {
+        drawSun(ctx);
+      } else {
+        ctx.fillStyle = 'rgba(125, 211, 252, 0.25)';
+        ctx.beginPath();
+        ctx.arc(0, 0, 14, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Объекты на поле
+      for (const obj of scene.objects) {
+        drawBoxNote(ctx, obj, obj.id === state.selectedObjectId);
+      }
+
+      ctx.restore();
+      requestAnimationFrame(render);
+    }
+
+    syncUI();
+    render();
+  </script>
+</body>
+</html>
