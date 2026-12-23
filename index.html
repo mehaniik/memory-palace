@@ -7,10 +7,13 @@
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
     :root {
-      --panel-bg: rgba(15, 18, 26, 0.86);
+      --panel-bg: rgba(15, 18, 26, 0.90);
       --panel-border: rgba(255, 255, 255, 0.16);
+      --modal-bg: rgba(10, 16, 28, 0.96);
       --accent: #38bdf8;
       --accent-warm: #f59e0b;
+      --danger: #ef4444;
+      --success: #22c55e;
       --text-main: #f8fafc;
       --text-muted: #94a3b8;
     }
@@ -33,6 +36,11 @@
       touch-action: none;
     }
 
+    input, textarea {
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
     /* Основной холст */
     #palaceCanvas {
       display: block;
@@ -40,36 +48,40 @@
       height: 100%;
       cursor: grab;
     }
-    #palaceCanvas.dragging {
-      cursor: grabbing;
-    }
-    #palaceCanvas.move-mode {
-      cursor: move;
-    }
+    #palaceCanvas.dragging { cursor: grabbing; }
+    #palaceCanvas.move-mode { cursor: move; }
 
     /* Навигация / хлебные крошки слева сверху */
     .top-left-nav {
       position: fixed;
       top: 12px;
       left: 12px;
+      right: 76px;
       z-index: 20;
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
+      flex-wrap: wrap;
+      pointer-events: none;
     }
 
     .nav-pill {
+      pointer-events: auto;
       background: var(--panel-bg);
       border: 1px solid var(--panel-border);
       backdrop-filter: blur(10px);
       color: var(--text-main);
-      padding: 7px 12px;
+      padding: 6px 11px;
       border-radius: 10px;
       font-size: 13px;
       font-weight: 500;
       display: flex;
       align-items: center;
       gap: 6px;
+      max-width: 240px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .back-btn {
@@ -91,7 +103,7 @@
       display: flex;
       flex-direction: column;
       align-items: center;
-      width: min(320px, calc(100vw - 90px));
+      width: min(330px, calc(100vw - 88px));
       pointer-events: none;
     }
 
@@ -109,7 +121,7 @@
       transform: translateY(-100%);
       transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
       pointer-events: auto;
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
     }
 
     .drawer-wrapper.open .drawer-panel {
@@ -130,20 +142,15 @@
       align-items: center;
       gap: 3px;
       backdrop-filter: blur(10px);
-      transform: translateY(0);
       transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), background 0.15s;
     }
 
     .drawer-wrapper:not(.open) .drawer-handle {
-      transform: translateY(-100%);
       position: fixed;
       top: 0;
-      transform: translateY(0);
     }
 
-    .drawer-handle:hover {
-      background: rgba(30, 38, 54, 0.95);
-    }
+    .drawer-handle:hover { background: rgba(30, 38, 54, 0.95); }
 
     .handle-bar {
       width: 34px;
@@ -193,6 +200,14 @@
       color: var(--text-muted);
     }
 
+    .badge-warn {
+      font-size: 10px;
+      padding: 2px 6px;
+      border-radius: 6px;
+      background: rgba(245, 158, 11, 0.2);
+      color: #fde68a;
+    }
+
     /* Правая панель инструментов */
     .right-toolbar {
       position: fixed;
@@ -209,8 +224,8 @@
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 8px;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+      gap: 7px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
     }
 
     .tool-btn {
@@ -228,9 +243,7 @@
       transition: all 0.15s;
     }
 
-    .tool-btn:hover {
-      background: rgba(255, 255, 255, 0.14);
-    }
+    .tool-btn:hover { background: rgba(255, 255, 255, 0.14); }
 
     .tool-btn.active {
       background: rgba(245, 158, 11, 0.25);
@@ -246,14 +259,15 @@
       margin: 2px 0;
     }
 
-    /* Индикатор состояния и радиуса внизу слева */
+    /* Статус-бар внизу слева */
     .status-bar {
       position: fixed;
       bottom: 12px;
       left: 12px;
+      right: 76px;
       z-index: 20;
       display: flex;
-      gap: 8px;
+      gap: 6px;
       flex-wrap: wrap;
       pointer-events: none;
     }
@@ -262,109 +276,344 @@
       background: var(--panel-bg);
       border: 1px solid var(--panel-border);
       backdrop-filter: blur(8px);
-      padding: 5px 10px;
+      padding: 5px 9px;
       border-radius: 8px;
-      font-size: 12px;
+      font-size: 11px;
       color: var(--text-muted);
     }
-    .status-chip strong {
-      color: var(--text-main);
-      font-weight: 600;
-    }
+    .status-chip strong { color: var(--text-main); font-weight: 600; }
 
     /* Всплывающая подсказка */
     .toast {
       position: fixed;
-      bottom: 54px;
+      bottom: 62px;
       left: 50%;
       transform: translateX(-50%) translateY(16px);
-      background: rgba(15, 23, 42, 0.92);
-      border: 1px solid rgba(56, 189, 248, 0.4);
+      background: rgba(15, 23, 42, 0.95);
+      border: 1px solid rgba(56, 189, 248, 0.45);
       color: var(--text-main);
-      padding: 8px 14px;
+      padding: 9px 15px;
       border-radius: 10px;
       font-size: 13px;
       opacity: 0;
       pointer-events: none;
       transition: opacity 0.2s, transform 0.2s;
-      z-index: 40;
+      z-index: 120;
       text-align: center;
-      max-width: 82vw;
+      max-width: 86vw;
     }
     .toast.show {
       opacity: 1;
       transform: translateX(-50%) translateY(0);
     }
+    .toast.error { border-color: rgba(239, 68, 68, 0.7); color: #fecaca; }
 
-    /* Панель текста внутри заметки (уровень «Океан») */
-    .note-editor-card {
+    /* Индикатор ожидания ответа сервера (пробуждение PaaS) */
+    .loading-pill {
       position: fixed;
-      bottom: 14px;
-      right: 76px;
-      left: 12px;
-      max-width: 420px;
-      z-index: 25;
-      background: rgba(6, 30, 54, 0.9);
-      border: 1px solid rgba(56, 189, 248, 0.35);
-      border-radius: 14px;
-      backdrop-filter: blur(12px);
-      padding: 10px 12px;
+      top: 56px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 110;
+      background: rgba(15, 23, 42, 0.94);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      border-radius: 99px;
+      padding: 7px 14px;
+      font-size: 12px;
+      color: #e0f2fe;
       display: none;
+      align-items: center;
+      gap: 8px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+      max-width: 90vw;
+      text-align: center;
+    }
+    .loading-pill.visible { display: flex; }
+
+    .spinner {
+      width: 14px;
+      height: 14px;
+      border: 2px solid rgba(56, 189, 248, 0.25);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      flex-shrink: 0;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Модальные окна и полноэкранные оверлеи */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(2, 6, 18, 0.78);
+      backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+      touch-action: auto;
+    }
+    .overlay.visible { display: flex; }
+    .overlay.top-priority { z-index: 95; background: rgba(2, 6, 18, 0.94); }
+
+    .modal-card {
+      width: min(520px, 100%);
+      max-height: 88vh;
+      overflow-y: auto;
+      background: var(--modal-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 16px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65);
+      touch-action: pan-y;
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .modal-title {
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--text-main);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .modal-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.45;
+    }
+
+    .warning-box {
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      color: #fde68a;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 12px;
+      line-height: 1.45;
+    }
+
+    .danger-box {
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      color: #fecaca;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 12px;
+      line-height: 1.45;
+    }
+
+    .info-box {
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #bae6fd;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 12px;
+      line-height: 1.45;
+    }
+
+    .field-label {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+      display: block;
+    }
+
+    .text-input, .textarea-input {
+      width: 100%;
+      background: rgba(0, 0, 0, 0.38);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 10px;
+      color: var(--text-main);
+      font-size: 14px;
+      padding: 9px 11px;
+      outline: none;
+      font-family: inherit;
+    }
+    .text-input:focus, .textarea-input:focus {
+      border-color: var(--accent);
+    }
+
+    .textarea-input {
+      min-height: 150px;
+      resize: vertical;
+      line-height: 1.45;
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .btn {
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text-main);
+      padding: 8px 13px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.16); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary {
+      background: rgba(56, 189, 248, 0.22);
+      border-color: rgba(56, 189, 248, 0.6);
+      color: #e0f2fe;
+    }
+    .btn-primary:hover:not(:disabled) { background: rgba(56, 189, 248, 0.35); }
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.18);
+      border-color: rgba(239, 68, 68, 0.55);
+      color: #fecaca;
+    }
+    .btn-danger:hover:not(:disabled) { background: rgba(239, 68, 68, 0.32); }
+    .btn-sm { padding: 5px 9px; font-size: 12px; border-radius: 8px; }
+
+    .checkbox-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+    .checkbox-row input { margin-top: 2px; }
+
+    /* Dropzone для Файловой заметки */
+    .dropzone {
+      border: 1.5px dashed rgba(56, 189, 248, 0.45);
+      background: rgba(56, 189, 248, 0.06);
+      border-radius: 12px;
+      padding: 14px;
+      text-align: center;
+      font-size: 13px;
+      color: #bae6fd;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .dropzone.dragover {
+      background: rgba(56, 189, 248, 0.2);
+      border-color: var(--accent);
+    }
+
+    .list-stack {
+      display: flex;
       flex-direction: column;
       gap: 8px;
-      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
     }
 
-    .note-editor-card.visible {
+    .list-item {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 10px;
+      padding: 9px 11px;
       display: flex;
+      flex-direction: column;
+      gap: 6px;
     }
 
-    .note-editor-header {
+    .list-item-top {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
     }
 
-    .note-title-input {
-      flex: 1;
-      background: transparent;
-      border: none;
-      border-bottom: 1px solid rgba(56, 189, 248, 0.3);
-      color: #e0f2fe;
-      font-size: 14px;
-      font-weight: 600;
-      padding: 3px 2px;
-      outline: none;
-      user-select: text;
-    }
-
-    .note-body-input {
-      width: 100%;
-      min-height: 78px;
-      max-height: 160px;
-      resize: vertical;
-      background: rgba(0, 0, 0, 0.25);
-      border: 1px solid rgba(56, 189, 248, 0.22);
-      border-radius: 8px;
-      color: #f0f9ff;
+    .item-name {
       font-size: 13px;
-      line-height: 1.4;
+      font-weight: 500;
+      word-break: break-word;
+    }
+
+    .item-meta {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .quota-bar-track {
+      width: 100%;
+      height: 6px;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+    .quota-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #38bdf8, #818cf8);
+      width: 0%;
+      transition: width 0.25s;
+    }
+
+    /* Просмотрщик файлов внутри Mini App */
+    .preview-body {
+      max-height: 64vh;
+      overflow: auto;
+      background: rgba(0, 0, 0, 0.45);
+      border-radius: 10px;
       padding: 8px;
-      outline: none;
-      font-family: inherit;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+    .preview-body img, .preview-body video {
+      max-width: 100%;
+      max-height: 60vh;
+      border-radius: 8px;
+    }
+    .preview-body iframe {
+      width: 100%;
+      height: 58vh;
+      border: none;
+      border-radius: 8px;
+      background: #fff;
+    }
+    .preview-text {
+      width: 100%;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      color: #e2e8f0;
+      padding: 8px;
       user-select: text;
     }
 
-    .mini-close-btn {
-      background: rgba(255, 255, 255, 0.08);
-      border: none;
-      color: #bae6fd;
-      border-radius: 6px;
-      padding: 3px 8px;
-      font-size: 12px;
+    .search-hit {
       cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
     }
+    .search-hit:hover {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.12);
+    }
+
+    .inline-form {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .inline-form .text-input { flex: 1; min-width: 140px; }
   </style>
 </head>
 <body>
@@ -372,36 +621,41 @@
   <!-- Холст Дворца памяти -->
   <canvas id="palaceCanvas"></canvas>
 
-  <!-- Левая верхняя навигация -->
+  <!-- Навигация слева сверху -->
   <div class="top-left-nav">
-    <button id="backBtn" class="nav-pill back-btn" style="display: none;">← Галактика</button>
+    <button id="backBtn" class="nav-pill back-btn" style="display: none;">← Назад</button>
     <div id="sceneLabel" class="nav-pill">🌌 Галактика</div>
   </div>
 
-  <!-- Верхняя шторка создания заметок -->
+  <!-- Индикатор ожидания PaaS -->
+  <div id="loadingPill" class="loading-pill">
+    <div class="spinner"></div>
+    <span id="loadingText">Запрос к серверу…</span>
+  </div>
+
+  <!-- Верхняя шторка создания объектов (5 пунктов) -->
   <div id="drawerWrapper" class="drawer-wrapper">
     <div class="drawer-panel" id="drawerPanel">
-      <button class="drawer-option" data-type="empty">
+      <button class="drawer-option" data-type="note">
         <span>📦 Пустая заметка</span>
       </button>
-      <button class="drawer-option disabled" data-type="table" disabled>
+      <button class="drawer-option" data-type="folder" id="drawerFolderBtn">
+        <span>📁 Папка заметок</span>
+        <span id="folderDepthBadge" class="badge-warn" style="display:none;">макс. 3 ур.</span>
+      </button>
+      <button class="drawer-option" data-type="file_note">
+        <span>📎 Файловая заметка</span>
+      </button>
+      <button class="drawer-option" data-type="table_note">
         <span>📊 Табличная заметка</span>
         <span class="badge-soon">скоро</span>
       </button>
-      <button class="drawer-option disabled" data-type="graph" disabled>
+      <button class="drawer-option" data-type="graph_note">
         <span>🕸️ Граф заметка</span>
         <span class="badge-soon">скоро</span>
       </button>
-      <button class="drawer-option disabled" data-type="folder" disabled>
-        <span>📁 Папка заметок</span>
-        <span class="badge-soon">скоро</span>
-      </button>
-      <button class="drawer-option disabled" data-type="file" disabled>
-        <span>📎 Файловая заметка</span>
-        <span class="badge-soon">скоро</span>
-      </button>
     </div>
-    <div id="drawerHandle" class="drawer-handle" title="Потяните или нажмите, чтобы создать заметку">
+    <div id="drawerHandle" class="drawer-handle" title="Потяните или нажмите, чтобы создать объект">
       <div class="handle-bar"></div>
       <div class="handle-label">Создать</div>
     </div>
@@ -410,40 +664,249 @@
   <!-- Правая панель инструментов -->
   <aside class="right-toolbar">
     <button id="moveToolBtn" class="tool-btn" title="Инструмент перемещения">✋</button>
-    <button id="noteTextBtn" class="tool-btn" title="Текст заметки" style="display: none;">📝</button>
+    <button id="searchToolBtn" class="tool-btn" title="Глобальный поиск">🔎</button>
+    <button id="storageToolBtn" class="tool-btn" title="Хранилище файлов">🗄️</button>
+    <button id="lockToolBtn" class="tool-btn" title="Заблокировать (сбросить ключ из памяти)">🔒</button>
     <div class="tool-divider"></div>
     <button id="zoomInBtn" class="tool-btn" title="Приблизить">＋</button>
     <button id="zoomOutBtn" class="tool-btn" title="Отдалить">－</button>
     <button id="centerBtn" class="tool-btn" title="В центр">◎</button>
   </aside>
 
-  <!-- Редактор текста внутри «Океана» -->
-  <div id="noteEditorCard" class="note-editor-card">
-    <div class="note-editor-header">
-      <input id="noteTitleInput" class="note-title-input" type="text" placeholder="Название заметки..." />
-      <button id="hideEditorBtn" class="mini-close-btn">Свернуть</button>
-    </div>
-    <textarea id="noteBodyInput" class="note-body-input" placeholder="Текст вашей заметки..."></textarea>
-  </div>
-
   <!-- Статус-бар -->
   <div class="status-bar">
-    <div class="status-chip">Радиус: <strong id="radiusVal">260</strong> / 1000 px</div>
+    <div class="status-chip">Радиус: <strong id="radiusVal">260</strong>/1000</div>
     <div class="status-chip">Масштаб: <strong id="zoomVal">100%</strong></div>
+    <div class="status-chip">Уровень: <strong id="depthVal">0/3</strong></div>
+    <div class="status-chip">Квота: <strong id="quotaVal">—</strong></div>
   </div>
 
-  <!-- Всплывающая подсказка -->
+  <!-- Тост -->
   <div id="toast" class="toast"></div>
 
+  <!-- ==================== ОВЕРЛЕЙ 1: ДОСТУП ЗАКРЫТ (403 / 401) ==================== -->
+  <div id="accessDeniedOverlay" class="overlay top-priority">
+    <div class="modal-card">
+      <div class="modal-title">⛔ Доступ закрыт</div>
+      <div id="accessDeniedMsg" class="danger-box">
+        Ваш аккаунт не входит в белый список «Дворца памяти» или приложение открыто вне Telegram.
+      </div>
+      <div class="btn-row">
+        <button id="retryBootBtn" class="btn btn-primary">Повторить запрос</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== ОВЕРЛЕЙ 2: НАСТРОЙКА / РАЗБЛОКИРОВКА КЛЮЧА ==================== -->
+  <div id="vaultOverlay" class="overlay top-priority">
+    <div class="modal-card">
+      <div class="modal-title" id="vaultTitle">🔐 Защита «Дворца памяти»</div>
+      <div id="vaultDesc" class="modal-sub"></div>
+
+      <div class="warning-box">
+        ⚠️ <b>Zero-knowledge:</b> мастер-пароль никогда не отправляется на сервер и не сохраняется в памяти браузера.
+        При утере мастер-пароля расшифровать заметки и файлы будет <b>невозможно</b> — запишите его в менеджер паролей.
+      </div>
+
+      <div>
+        <label class="field-label" for="masterPassInput">Мастер-пароль (минимум 8 символов)</label>
+        <input id="masterPassInput" type="password" class="text-input" autocomplete="off" placeholder="Введите мастер-пароль..." />
+      </div>
+
+      <div id="masterPassConfirmWrap" style="display:none;">
+        <label class="field-label" for="masterPassConfirmInput">Повторите мастер-пароль</label>
+        <input id="masterPassConfirmInput" type="password" class="text-input" autocomplete="off" placeholder="Повторите пароль..." />
+      </div>
+
+      <label id="backupCheckboxWrap" class="checkbox-row" style="display:none;">
+        <input id="saveBackupCheck" type="checkbox" checked />
+        <span>Сохранить зашифрованный бэкап ключа на сервере (PBKDF2 600 000 итераций), чтобы открывать заметки с телефона и ноутбука.</span>
+      </label>
+
+      <div id="importKeyFileWrap" style="display:none;">
+        <label class="field-label">Или загрузите локальный файл зашифрованного ключа (.json)</label>
+        <input id="importKeyFileInput" type="file" accept=".json,application/json" class="text-input" />
+      </div>
+
+      <div id="vaultErrorBox" class="danger-box" style="display:none;"></div>
+
+      <div class="btn-row">
+        <button id="vaultSubmitBtn" class="btn btn-primary">Продолжить</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== МОДАЛКА: СОЗДАНИЕ ОБЪЕКТА (ИМЯ + 409) ==================== -->
+  <div id="createNodeModal" class="overlay">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title" id="createModalTitle">Новый объект</div>
+        <button class="btn btn-sm" data-close-modal="createNodeModal">✕</button>
+      </div>
+      <div>
+        <label class="field-label" for="newNodeTitleInput">Название (уникально в пределах текущего поля)</label>
+        <input id="newNodeTitleInput" type="text" class="text-input" maxlength="255" placeholder="Введите название..." />
+      </div>
+      <div id="createNodeError" class="danger-box" style="display:none;"></div>
+      <div class="btn-row">
+        <button class="btn" data-close-modal="createNodeModal">Отмена</button>
+        <button id="confirmCreateNodeBtn" class="btn btn-primary">Создать</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== МОДАЛКА: ТЕКСТОВАЯ ЗАМЕТКА / ЧЕРНОВИК TABLE/GRAPH ==================== -->
+  <div id="noteModal" class="overlay">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title" id="noteModalBadge">📝 Заметка</div>
+        <button class="btn btn-sm" data-close-modal="noteModal">✕</button>
+      </div>
+      <div id="notePathLabel" class="modal-sub"></div>
+      <div id="noteSoonBanner" class="info-box" style="display:none;"></div>
+      <div>
+        <label class="field-label" for="editNodeTitle">Название</label>
+        <input id="editNodeTitle" type="text" class="text-input" maxlength="255" />
+      </div>
+      <div>
+        <label class="field-label" for="editNodeBody" id="editNodeBodyLabel">Содержимое (шифруется на устройстве)</label>
+        <textarea id="editNodeBody" class="textarea-input" placeholder="Введите текст заметки..."></textarea>
+      </div>
+      <div id="noteModalError" class="danger-box" style="display:none;"></div>
+      <div class="btn-row" style="justify-content: space-between;">
+        <button id="deleteNoteBtn" class="btn btn-danger">Удалить</button>
+        <div style="display:flex; gap:8px;">
+          <button class="btn" data-close-modal="noteModal">Закрыть</button>
+          <button id="saveNoteBtn" class="btn btn-primary">Сохранить</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== МОДАЛКА: ФАЙЛОВАЯ ЗАМЕТКА ==================== -->
+  <div id="fileNoteModal" class="overlay">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title">📎 Файловая заметка</div>
+        <button class="btn btn-sm" data-close-modal="fileNoteModal">✕</button>
+      </div>
+      <div id="fileNotePathLabel" class="modal-sub"></div>
+
+      <div class="inline-form">
+        <input id="fileNoteTitleInput" type="text" class="text-input" maxlength="255" />
+        <button id="saveFileNoteTitleBtn" class="btn btn-primary btn-sm">Переименовать</button>
+      </div>
+      <div id="fileNoteError" class="danger-box" style="display:none;"></div>
+
+      <!-- Квота -->
+      <div>
+        <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--text-muted); margin-bottom:4px;">
+          <span id="fileQuotaText">Квота: —</span>
+          <span id="fileMaxSizeText">Лимит .bin: —</span>
+        </div>
+        <div class="quota-bar-track"><div id="fileQuotaFill" class="quota-bar-fill"></div></div>
+      </div>
+
+      <!-- Drag-and-Drop / Выбор файлов -->
+      <div id="fileDropzone" class="dropzone">
+        Перетащите файлы сюда (ПК) или нажмите для выбора (телефон)<br/>
+        <span style="font-size:11px; color:var(--text-muted);">Шифруются чанками MPENC1 (1 МБ) перед отправкой</span>
+      </div>
+      <input id="hiddenFileInput" type="file" multiple style="display:none;" />
+
+      <!-- Список файлов -->
+      <div>
+        <div class="field-label">Файлы</div>
+        <div id="filesList" class="list-stack"></div>
+      </div>
+
+      <!-- Внешние ссылки (0 байт) -->
+      <div>
+        <div class="field-label">Внешние ссылки (0 байт, URL шифруется)</div>
+        <div class="inline-form" style="margin-bottom:8px;">
+          <input id="newLinkTitle" type="text" class="text-input" placeholder="Название ссылки" />
+          <input id="newLinkUrl" type="url" class="text-input" placeholder="https://..." />
+          <button id="addLinkBtn" class="btn btn-primary btn-sm">＋</button>
+        </div>
+        <div id="linksList" class="list-stack"></div>
+      </div>
+
+      <div class="btn-row" style="justify-content: space-between; margin-top:4px;">
+        <button id="deleteFileNoteBtn" class="btn btn-danger">Удалить заметку</button>
+        <button class="btn" data-close-modal="fileNoteModal">Закрыть</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== МОДАЛКА: ПРОСМОТР ФАЙЛА ==================== -->
+  <div id="previewModal" class="overlay">
+    <div class="modal-card" style="width:min(640px, 100%);">
+      <div class="modal-header">
+        <div class="modal-title" id="previewTitle">Просмотр файла</div>
+        <button class="btn btn-sm" id="closePreviewBtn">✕</button>
+      </div>
+      <div id="previewBody" class="preview-body"></div>
+      <div class="btn-row">
+        <a id="previewDownloadLink" class="btn btn-primary" download style="text-decoration:none;">⬇ Скачать</a>
+        <button class="btn" id="closePreviewBtn2">Закрыть</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== МОДАЛКА: ГЛОБАЛЬНЫЙ ПОИСК ==================== -->
+  <div id="searchModal" class="overlay">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title">🔎 Глобальный поиск</div>
+        <button class="btn btn-sm" data-close-modal="searchModal">✕</button>
+      </div>
+      <div class="inline-form">
+        <input id="searchQueryInput" type="text" class="text-input" placeholder="Название папки, заметки, файла..." />
+        <button id="runSearchBtn" class="btn btn-primary">Найти</button>
+      </div>
+      <div id="searchResults" class="list-stack"></div>
+    </div>
+  </div>
+
+  <!-- ==================== МОДАЛКА: НАСТРОЙКИ ХРАНИЛИЩА ==================== -->
+  <div id="storageModal" class="overlay">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title">🗄️ Хранилище файлов</div>
+        <button class="btn btn-sm" data-close-modal="storageModal">✕</button>
+      </div>
+      <div id="storageStatusContent" class="list-stack"></div>
+      <div class="warning-box">
+        ⚠️ Если вы используете личный приватный канал (<code>tg_custom</code>), не удаляйте бота и сам канал — иначе файлы в нём будут потеряны.
+      </div>
+      <div>
+        <label class="field-label" for="customChannelIdInput">Подключить свой приватный канал (ID вида -100...)</label>
+        <div class="inline-form">
+          <input id="customChannelIdInput" type="text" class="text-input" placeholder="-1001234567890" />
+          <button id="verifyCustomChannelBtn" class="btn btn-primary btn-sm">Проверить и включить</button>
+        </div>
+      </div>
+      <div id="storageErrorBox" class="danger-box" style="display:none;"></div>
+      <div class="btn-row" style="justify-content: space-between;">
+        <button id="switchDefaultStorageBtn" class="btn btn-sm">Переключить на tg_default</button>
+        <button id="startMigrationBtn" class="btn btn-primary btn-sm">🚚 Перенести старые файлы</button>
+      </div>
+    </div>
+  </div>
+
   <script>
-    // Инициализация Telegram Mini App
+    // ==================== ГЛАВНАЯ КОНСТАНТА API ====================
+    const API_BASE_URL = "https://memory-palace-backend-h0eb.onrender.com";
+
+    // ==================== TELEGRAM WEBAPP ====================
     const tg = window.Telegram?.WebApp;
     if (tg) {
       tg.ready();
       tg.expand();
     }
+    const INIT_DATA = tg?.initData || "";
 
-    // Константы пространства
+    // ==================== КОНСТАНТЫ ПРОСТРАНСТВА И КРИПТО ====================
     const MIN_RADIUS = 260;
     const MAX_RADIUS = 1000;
     const BOUNDARY_PADDING = 50;
@@ -451,12 +914,27 @@
     const OBJ_RADIUS = 30;
     const MIN_ZOOM = 0.25;
     const MAX_ZOOM = 3.0;
+    const MAX_DEPTH = 3;
 
-    // Фабрика сцен (Галактика и внутренние Океаны)
-    function createScene(theme, title = 'Галактика') {
+    const PBKDF2_ITERATIONS = 600000;
+    const MPENC_MAGIC = new Uint8Array([0x4d, 0x50, 0x45, 0x4e, 0x43, 0x31]); // "MPENC1"
+    const MPENC_CHUNK_SIZE = 1024 * 1024; // 1 МБ
+    const INACTIVITY_LOCK_MS = 15 * 60 * 1000; // 15 минут
+
+    const NODE_META = {
+      note:       { label: "Пустая заметка",    icon: "📦", top: "#eab376", left: "#c98a4b", right: "#a46b35", stroke: "#78350f" },
+      folder:     { label: "Папка заметок",     icon: "📁", top: "#60a5fa", left: "#3b82f6", right: "#1d4ed8", stroke: "#1e3a8a" },
+      file_note:  { label: "Файловая заметка",  icon: "📎", top: "#34d399", left: "#10b981", right: "#047857", stroke: "#064e3b" },
+      table_note: { label: "Табличная заметка", icon: "📊", top: "#c084fc", left: "#a855f7", right: "#7e22ce", stroke: "#4c1d95" },
+      graph_note: { label: "Граф заметка",      icon: "🕸️", top: "#f472b6", left: "#ec4899", right: "#be185d", stroke: "#831843" }
+    };
+
+    // ==================== СОСТОЯНИЕ ПРИЛОЖЕНИЯ ====================
+    function createScene(theme, title = "Галактика", parentId = null) {
       return {
         theme, // 'galaxy' | 'ocean'
         title,
+        parentId, // null для Галактики, UUID папки для Океана
         radius: MIN_RADIUS,
         targetRadius: MIN_RADIUS,
         objects: [],
@@ -464,57 +942,710 @@
       };
     }
 
-    // Состояние приложения
-    const state = {
-      rootScene: createScene('galaxy', 'Галактика'),
-      sceneStack: [], // стек для навигации внутрь/назад
+    const appState = {
+      me: null,
+      keyBundle: null,
+      rootScene: createScene("galaxy", "Галактика", null),
+      sceneStack: [], // элементы: { id, title, depth, innerScene }
       moveToolActive: false,
       selectedObjectId: null,
-      noteCounter: 0
+      pendingCreateType: null,
+      activeDetailNode: null,
+      activePreviewUrl: null,
+      inFlightRequests: 0
+    };
+
+    // Ключи хранятся ТОЛЬКО в оперативной памяти вкладки (extractable: false)
+    const cryptoState = {
+      publicKey: null,
+      privateKey: null,
+      inactivityTimer: null
     };
 
     function getCurrentScene() {
-      return state.sceneStack.length > 0
-        ? state.sceneStack[state.sceneStack.length - 1].innerScene
-        : state.rootScene;
+      return appState.sceneStack.length > 0
+        ? appState.sceneStack[appState.sceneStack.length - 1].innerScene
+        : appState.rootScene;
     }
 
-    function getCurrentNoteObj() {
-      return state.sceneStack.length > 0
-        ? state.sceneStack[state.sceneStack.length - 1]
-        : null;
+    function getCurrentDepth() {
+      return appState.sceneStack.length; // 0 = Галактика, 1 = в папке 1-го уровня, 2 = в папке 2-го уровня
     }
 
-    // DOM-элементы
-    const canvas = document.getElementById('palaceCanvas');
-    const ctx = canvas.getContext('2d');
-    const drawerWrapper = document.getElementById('drawerWrapper');
-    const drawerHandle = document.getElementById('drawerHandle');
-    const moveToolBtn = document.getElementById('moveToolBtn');
-    const noteTextBtn = document.getElementById('noteTextBtn');
-    const zoomInBtn = document.getElementById('zoomInBtn');
-    const zoomOutBtn = document.getElementById('zoomOutBtn');
-    const centerBtn = document.getElementById('centerBtn');
-    const backBtn = document.getElementById('backBtn');
-    const sceneLabel = document.getElementById('sceneLabel');
-    const radiusVal = document.getElementById('radiusVal');
-    const zoomVal = document.getElementById('zoomVal');
-    const toastEl = document.getElementById('toast');
-    const noteEditorCard = document.getElementById('noteEditorCard');
-    const noteTitleInput = document.getElementById('noteTitleInput');
-    const noteBodyInput = document.getElementById('noteBodyInput');
-    const hideEditorBtn = document.getElementById('hideEditorBtn');
+    // ==================== УТИЛИТЫ ====================
+    const textEncoder = new TextEncoder();
+    const textDecoder = new TextDecoder();
 
-    // Утилита подсказок
+    function bytesToB64(bytes) {
+      let bin = "";
+      const chunk = 0x8000;
+      for (let i = 0; i < bytes.length; i += chunk) {
+        bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
+      }
+      return btoa(bin);
+    }
+
+    function b64ToBytes(b64) {
+      const bin = atob(b64);
+      const out = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+      return out;
+    }
+
+    function uuidToBytes(uuidStr) {
+      const hex = uuidStr.replace(/-/g, "");
+      const out = new Uint8Array(16);
+      for (let i = 0; i < 16; i++) {
+        out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+      }
+      return out;
+    }
+
+    function generateUuidV4() {
+      if (crypto.randomUUID) return crypto.randomUUID();
+      const b = crypto.getRandomValues(new Uint8Array(16));
+      b[6] = (b[6] & 0x0f) | 0x40;
+      b[8] = (b[8] & 0x3f) | 0x80;
+      const hex = [...b].map(x => x.toString(16).padStart(2, "0")).join("");
+      return `${hex.slice(0,8)}-${hex.slice(8,12)}-${hex.slice(12,16)}-${hex.slice(16,20)}-${hex.slice(20)}`;
+    }
+
+    function formatBytes(bytes) {
+      const n = Number(bytes || 0);
+      if (n < 1024) return `${n} Б`;
+      if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} КБ`;
+      if (n < 1024 * 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(2)} МБ`;
+      return `${(n / (1024 * 1024 * 1024)).toFixed(2)} ГБ`;
+    }
+
     let toastTimer = null;
-    function showToast(msg) {
-      toastEl.textContent = msg;
-      toastEl.classList.add('show');
+    function showToast(msg, isError = false) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.toggle("error", isError);
+      el.classList.add("show");
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+      toastTimer = setTimeout(() => el.classList.remove("show"), 2800);
     }
 
-    // Настройка DPR и размера холста
+    let slowTimer = null;
+    function setLoading(active, label = "Запрос к серверу…") {
+      const pill = document.getElementById("loadingPill");
+      const text = document.getElementById("loadingText");
+      if (active) {
+        appState.inFlightRequests += 1;
+        text.textContent = label;
+        pill.classList.add("visible");
+        clearTimeout(slowTimer);
+        slowTimer = setTimeout(() => {
+          if (appState.inFlightRequests > 0) {
+            text.textContent = "Пробуждение сервера (может занять 20–50 с)…";
+          }
+        }, 3500);
+      } else {
+        appState.inFlightRequests = Math.max(0, appState.inFlightRequests - 1);
+        if (appState.inFlightRequests === 0) {
+          clearTimeout(slowTimer);
+          pill.classList.remove("visible");
+        }
+      }
+    }
+
+    function openModal(id) { document.getElementById(id).classList.add("visible"); }
+    function closeModal(id) { document.getElementById(id).classList.remove("visible"); }
+
+    document.querySelectorAll("[data-close-modal]").forEach(btn => {
+      btn.addEventListener("click", () => closeModal(btn.dataset.closeModal));
+    });
+
+    // ==================== API-КЛИЕНТ ====================
+    class ApiError extends Error {
+      constructor(status, code, message) {
+        super(message);
+        this.status = status;
+        this.code = code;
+      }
+    }
+
+    async function apiRequest(path, options = {}, loadingLabel = "Запрос к серверу…") {
+      const headers = new Headers(options.headers || {});
+      if (path.startsWith("/api/v1")) {
+        headers.set("X-Telegram-Init-Data", INIT_DATA);
+      }
+      if (options.json !== undefined) {
+        headers.set("Content-Type", "application/json");
+      }
+
+      setLoading(true, loadingLabel);
+      try {
+        const resp = await fetch(`${API_BASE_URL}${path}`, {
+          method: options.method || "GET",
+          headers,
+          body: options.json !== undefined ? JSON.stringify(options.json) : options.body
+        });
+
+        if (resp.status === 403) {
+          let msg = "Доступ закрыт. Ваш аккаунт не входит в белый список.";
+          try {
+            const errData = await resp.json();
+            if (errData?.error?.message) msg = errData.error.message;
+          } catch {}
+          showAccessDenied(msg);
+          throw new ApiError(403, "FORBIDDEN", msg);
+        }
+
+        if (resp.status === 204) return null;
+
+        if (options.rawBinary) {
+          if (!resp.ok) {
+            const errData = await resp.json().catch(() => ({}));
+            throw new ApiError(resp.status, errData?.error?.code || "ERROR", errData?.error?.message || "Ошибка загрузки файла.");
+          }
+          return {
+            buffer: await resp.arrayBuffer(),
+            blobUuid: resp.headers.get("X-Blob-UUID")
+          };
+        }
+
+        const data = await resp.json().catch(() => null);
+        if (!resp.ok) {
+          const code = data?.error?.code || "HTTP_ERROR";
+          const msg = data?.error?.message || `Ошибка сервера (${resp.status})`;
+          if (resp.status === 401) showAccessDenied(msg);
+          throw new ApiError(resp.status, code, msg);
+        }
+        return data;
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    function showAccessDenied(msg) {
+      document.getElementById("accessDeniedMsg").textContent = msg;
+      openModal("accessDeniedOverlay");
+    }
+
+    // ==================== WEB CRYPTO API (ZERO-KNOWLEDGE) ====================
+    function resetInactivityTimer() {
+      if (!cryptoState.privateKey) return;
+      clearTimeout(cryptoState.inactivityTimer);
+      cryptoState.inactivityTimer = setTimeout(() => {
+        lockVault("Сессия заблокирована после 15 минут неактивности.");
+      }, INACTIVITY_LOCK_MS);
+    }
+
+    ["pointerdown", "keydown"].forEach(evt => {
+      window.addEventListener(evt, resetInactivityTimer, { passive: true });
+    });
+
+    function lockVault(reason = "Ключ удалён из оперативной памяти. Введите мастер-пароль для входа.") {
+      cryptoState.privateKey = null;
+      clearTimeout(cryptoState.inactivityTimer);
+      closeModal("noteModal");
+      closeModal("fileNoteModal");
+      closeModal("previewModal");
+      closeModal("searchModal");
+      closeModal("storageModal");
+      openVaultUnlockModal(reason);
+    }
+
+    async function deriveKekFromPassword(password, saltBytes, iterations = PBKDF2_ITERATIONS) {
+      const baseKey = await crypto.subtle.importKey(
+        "raw",
+        textEncoder.encode(password),
+        "PBKDF2",
+        false,
+        ["deriveKey"]
+      );
+      return crypto.subtle.deriveKey(
+        {
+          name: "PBKDF2",
+          salt: saltBytes,
+          iterations,
+          hash: "SHA-256"
+        },
+        baseKey,
+        { name: "AES-GCM", length: 256 },
+        false,
+        ["encrypt", "decrypt"]
+      );
+    }
+
+    async function generateAndSetupVault(password, saveBackupOnServer) {
+      setLoading(true, "Генерация RSA-OAEP-3072 и PBKDF2…");
+      try {
+        const pair = await crypto.subtle.generateKey(
+          {
+            name: "RSA-OAEP",
+            modulusLength: 3072,
+            publicExponent: new Uint8Array([1, 0, 1]),
+            hash: "SHA-256"
+          },
+          true,
+          ["encrypt", "decrypt"]
+        );
+
+        const spkiBuf = await crypto.subtle.exportKey("spki", pair.publicKey);
+        const pkcs8Buf = await crypto.subtle.exportKey("pkcs8", pair.privateKey);
+        const spkiB64 = bytesToB64(new Uint8Array(spkiBuf));
+
+        const saltBytes = crypto.getRandomValues(new Uint8Array(32));
+        const ivBytes = crypto.getRandomValues(new Uint8Array(12));
+        const kek = await deriveKekFromPassword(password, saltBytes, PBKDF2_ITERATIONS);
+        const encryptedPrivBuf = await crypto.subtle.encrypt(
+          { name: "AES-GCM", iv: ivBytes },
+          kek,
+          pkcs8Buf
+        );
+
+        const backupPayload = JSON.stringify({
+          v: 1,
+          iv: bytesToB64(ivBytes),
+          ct: bytesToB64(new Uint8Array(encryptedPrivBuf))
+        });
+        const kdfSaltB64 = bytesToB64(saltBytes);
+        const kdfParams = { kdf: "PBKDF2-HMAC-SHA256", iterations: PBKDF2_ITERATIONS, hash: "SHA-256", key_len: 32 };
+
+        const nonExtractablePriv = await crypto.subtle.importKey(
+          "pkcs8",
+          pkcs8Buf,
+          { name: "RSA-OAEP", hash: "SHA-256" },
+          false,
+          ["decrypt"]
+        );
+        new Uint8Array(pkcs8Buf).fill(0);
+
+        const pubKeyObj = await crypto.subtle.importKey(
+          "spki",
+          spkiBuf,
+          { name: "RSA-OAEP", hash: "SHA-256" },
+          false,
+          ["encrypt"]
+        );
+
+        const reqBody = {
+          key_algorithm: "RSA-OAEP-3072+AES-256-GCM",
+          public_key_spki: spkiB64,
+          encrypted_private_key: saveBackupOnServer ? backupPayload : null,
+          kdf_salt: saveBackupOnServer ? kdfSaltB64 : null,
+          kdf_params: saveBackupOnServer ? kdfParams : null
+        };
+
+        const bundle = await apiRequest("/api/v1/crypto/setup", { method: "POST", json: reqBody }, "Сохранение ключей…");
+        appState.keyBundle = bundle;
+        cryptoState.publicKey = pubKeyObj;
+        cryptoState.privateKey = nonExtractablePriv;
+        resetInactivityTimer();
+
+        if (!saveBackupOnServer) {
+          const fileBlob = new Blob([JSON.stringify({
+            encrypted_private_key: backupPayload,
+            kdf_salt: kdfSaltB64,
+            kdf_params: kdfParams
+          }, null, 2)], { type: "application/json" });
+          const url = URL.createObjectURL(fileBlob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = "memory-palace-key-backup.json";
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 4000);
+        }
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    async function unlockVaultWithPassword(password, localBackupObj = null) {
+      setLoading(true, "Расшифровка ключа в памяти…");
+      try {
+        const bundle = appState.keyBundle;
+        const encPrivRaw = localBackupObj?.encrypted_private_key || bundle.encrypted_private_key;
+        const saltB64 = localBackupObj?.kdf_salt || bundle.kdf_salt;
+        const kdfParams = localBackupObj?.kdf_params || bundle.kdf_params || {};
+
+        if (!encPrivRaw || !saltB64) {
+          throw new Error("На сервере нет бэкапа приватного ключа. Загрузите ваш файл .json с бэкапом ключа.");
+        }
+
+        const parsedEnc = JSON.parse(encPrivRaw);
+        const saltBytes = b64ToBytes(saltB64);
+        const ivBytes = b64ToBytes(parsedEnc.iv);
+        const ctBytes = b64ToBytes(parsedEnc.ct);
+        const iterations = Number(kdfParams.iterations || PBKDF2_ITERATIONS);
+
+        const kek = await deriveKekFromPassword(password, saltBytes, iterations);
+        let pkcs8Buf;
+        try {
+          pkcs8Buf = await crypto.subtle.decrypt(
+            { name: "AES-GCM", iv: ivBytes },
+            kek,
+            ctBytes
+          );
+        } catch {
+          throw new Error("Неверный мастер-пароль.");
+        }
+
+        const privKey = await crypto.subtle.importKey(
+          "pkcs8",
+          pkcs8Buf,
+          { name: "RSA-OAEP", hash: "SHA-256" },
+          false,
+          ["decrypt"]
+        );
+        new Uint8Array(pkcs8Buf).fill(0);
+
+        const pubKey = await crypto.subtle.importKey(
+          "spki",
+          b64ToBytes(bundle.public_key_spki),
+          { name: "RSA-OAEP", hash: "SHA-256" },
+          false,
+          ["encrypt"]
+        );
+
+        cryptoState.publicKey = pubKey;
+        cryptoState.privateKey = privKey;
+        resetInactivityTimer();
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    async function encryptJsonEnvelope(plaintextStr, aad) {
+      const dekRaw = crypto.getRandomValues(new Uint8Array(32));
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const aesKey = await crypto.subtle.importKey("raw", dekRaw, "AES-GCM", false, ["encrypt"]);
+      const ctBuf = await crypto.subtle.encrypt(
+        { name: "AES-GCM", iv, additionalData: textEncoder.encode(aad) },
+        aesKey,
+        textEncoder.encode(plaintextStr)
+      );
+      const wrappedDekBuf = await crypto.subtle.encrypt(
+        { name: "RSA-OAEP" },
+        cryptoState.publicKey,
+        dekRaw
+      );
+      dekRaw.fill(0);
+
+      return {
+        v: 1,
+        alg: "RSA-OAEP-3072+AES-256-GCM",
+        wrapped_dek: bytesToB64(new Uint8Array(wrappedDekBuf)),
+        iv: bytesToB64(iv),
+        ct: bytesToB64(new Uint8Array(ctBuf)),
+        aad,
+        source: "miniapp"
+      };
+    }
+
+    async function decryptJsonEnvelope(env) {
+      if (!env) return "";
+      const wrappedDek = b64ToBytes(env.wrapped_dek);
+      const iv = b64ToBytes(env.iv);
+      const ct = b64ToBytes(env.ct);
+      const aadBytes = textEncoder.encode(env.aad || "");
+
+      const dekBuf = await crypto.subtle.decrypt(
+        { name: "RSA-OAEP" },
+        cryptoState.privateKey,
+        wrappedDek
+      );
+      const aesKey = await crypto.subtle.importKey("raw", dekBuf, "AES-GCM", false, ["decrypt"]);
+      new Uint8Array(dekBuf).fill(0);
+
+      const plainBuf = await crypto.subtle.decrypt(
+        { name: "AES-GCM", iv, additionalData: aadBytes },
+        aesKey,
+        ct
+      );
+      return textDecoder.decode(plainBuf);
+    }
+
+    // Чанковое шифрование файлов MPENC1 (блоки по 1 МБ, совместимо с app/core/crypto.py)
+    async function encryptFileMpenc1(plainBytes, blobUuidStr) {
+      const dekRaw = crypto.getRandomValues(new Uint8Array(32));
+      const baseIv = crypto.getRandomValues(new Uint8Array(8));
+      const uuidBytes = uuidToBytes(blobUuidStr);
+
+      const wrappedDekBuf = await crypto.subtle.encrypt(
+        { name: "RSA-OAEP" },
+        cryptoState.publicKey,
+        dekRaw
+      );
+      const wrappedDek = new Uint8Array(wrappedDekBuf);
+      const aesKey = await crypto.subtle.importKey("raw", dekRaw, "AES-GCM", false, ["encrypt"]);
+      dekRaw.fill(0);
+
+      const headerLen = 6 + 1 + 4 + 2 + wrappedDek.length + 8;
+      const header = new Uint8Array(headerLen);
+      const hView = new DataView(header.buffer);
+      header.set(MPENC_MAGIC, 0);
+      hView.setUint8(6, 1);
+      hView.setUint32(7, MPENC_CHUNK_SIZE, false);
+      hView.setUint16(11, wrappedDek.length, false);
+      header.set(wrappedDek, 13);
+      header.set(baseIv, 13 + wrappedDek.length);
+
+      const parts = [header];
+      let totalSize = header.length;
+
+      const totalLen = plainBytes.length;
+      let offset = 0;
+      let chunkIdx = 0;
+
+      do {
+        const end = Math.min(offset + MPENC_CHUNK_SIZE, totalLen);
+        const chunk = plainBytes.subarray(offset, end);
+        const isFinal = end >= totalLen ? 1 : 0;
+
+        const iv = new Uint8Array(12);
+        iv.set(baseIv, 0);
+        new DataView(iv.buffer).setUint32(8, chunkIdx, false);
+
+        const aad = new Uint8Array(21);
+        aad.set(uuidBytes, 0);
+        const aadView = new DataView(aad.buffer);
+        aadView.setUint32(16, chunkIdx, false);
+        aadView.setUint8(20, isFinal);
+
+        const ctBuf = await crypto.subtle.encrypt(
+          { name: "AES-GCM", iv, additionalData: aad },
+          aesKey,
+          chunk
+        );
+        const ct = new Uint8Array(ctBuf);
+        const lenPrefix = new Uint8Array(4);
+        new DataView(lenPrefix.buffer).setUint32(0, ct.length, false);
+
+        parts.push(lenPrefix, ct);
+        totalSize += 4 + ct.length;
+
+        offset = end;
+        chunkIdx += 1;
+      } while (offset < totalLen);
+
+      const out = new Uint8Array(totalSize);
+      let pos = 0;
+      for (const p of parts) {
+        out.set(p, pos);
+        pos += p.length;
+      }
+      return out;
+    }
+
+    async function decryptFileMpenc1(cipherBuf, blobUuidStr) {
+      const data = new Uint8Array(cipherBuf);
+      const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+
+      for (let i = 0; i < 6; i++) {
+        if (data[i] !== MPENC_MAGIC[i]) throw new Error("Повреждённый заголовок файла MPENC1.");
+      }
+      const ver = view.getUint8(6);
+      if (ver !== 1) throw new Error("Неподдерживаемая версия MPENC1.");
+      const wrappedDekLen = view.getUint16(11, false);
+      const wrappedDek = data.subarray(13, 13 + wrappedDekLen);
+      const baseIv = data.subarray(13 + wrappedDekLen, 13 + wrappedDekLen + 8);
+
+      const dekBuf = await crypto.subtle.decrypt(
+        { name: "RSA-OAEP" },
+        cryptoState.privateKey,
+        wrappedDek
+      );
+      const aesKey = await crypto.subtle.importKey("raw", dekBuf, "AES-GCM", false, ["decrypt"]);
+      new Uint8Array(dekBuf).fill(0);
+
+      const uuidBytes = uuidToBytes(blobUuidStr);
+      let offset = 13 + wrappedDekLen + 8;
+      let chunkIdx = 0;
+      const chunks = [];
+      let totalPlain = 0;
+
+      while (offset < data.byteLength) {
+        const ctLen = view.getUint32(offset, false);
+        offset += 4;
+        const ct = data.subarray(offset, offset + ctLen);
+        offset += ctLen;
+        const isFinal = offset >= data.byteLength ? 1 : 0;
+
+        const iv = new Uint8Array(12);
+        iv.set(baseIv, 0);
+        new DataView(iv.buffer).setUint32(8, chunkIdx, false);
+
+        const aad = new Uint8Array(21);
+        aad.set(uuidBytes, 0);
+        const aadView = new DataView(aad.buffer);
+        aadView.setUint32(16, chunkIdx, false);
+        aadView.setUint8(20, isFinal);
+
+        const plainBuf = await crypto.subtle.decrypt(
+          { name: "AES-GCM", iv, additionalData: aad },
+          aesKey,
+          ct
+        );
+        const pArr = new Uint8Array(plainBuf);
+        chunks.push(pArr);
+        totalPlain += pArr.length;
+        chunkIdx += 1;
+      }
+
+      const result = new Uint8Array(totalPlain);
+      let pos = 0;
+      for (const c of chunks) {
+        result.set(c, pos);
+        pos += c.length;
+      }
+      return result;
+    }
+
+    // ==================== ЭКРАН НАСТРОЙКИ / РАЗБЛОКИРОВКИ КЛЮЧА ====================
+    let vaultMode = "unlock"; // 'setup' | 'unlock'
+    let importedLocalBackup = null;
+
+    function openVaultSetupModal() {
+      vaultMode = "setup";
+      document.getElementById("vaultTitle").textContent = "🔐 Первичная настройка ключей";
+      document.getElementById("vaultDesc").textContent =
+        "Придумайте мастер-пароль. Браузер сгенерирует ключи RSA-OAEP-3072 для защиты всех заметок и файлов.";
+      document.getElementById("masterPassInput").value = "";
+      document.getElementById("masterPassConfirmInput").value = "";
+      document.getElementById("masterPassConfirmWrap").style.display = "block";
+      document.getElementById("backupCheckboxWrap").style.display = "flex";
+      document.getElementById("importKeyFileWrap").style.display = "none";
+      document.getElementById("vaultErrorBox").style.display = "none";
+      document.getElementById("vaultSubmitBtn").textContent = "Создать ключи и войти";
+      openModal("vaultOverlay");
+    }
+
+    function openVaultUnlockModal(customMsg = "") {
+      vaultMode = "unlock";
+      importedLocalBackup = null;
+      const hasBackup = Boolean(appState.keyBundle?.encrypted_private_key);
+      document.getElementById("vaultTitle").textContent = "🔓 Вход во Дворец памяти";
+      document.getElementById("vaultDesc").textContent =
+        customMsg || "Введите мастер-пароль для расшифровки заметок и файлов в памяти текущей вкладки.";
+      document.getElementById("masterPassInput").value = "";
+      document.getElementById("masterPassConfirmWrap").style.display = "none";
+      document.getElementById("backupCheckboxWrap").style.display = "none";
+      document.getElementById("importKeyFileWrap").style.display = hasBackup ? "none" : "block";
+      document.getElementById("vaultErrorBox").style.display = "none";
+      document.getElementById("vaultSubmitBtn").textContent = "Разблокировать";
+      openModal("vaultOverlay");
+    }
+
+    document.getElementById("importKeyFileInput").addEventListener("change", async (e) => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      try {
+        importedLocalBackup = JSON.parse(await f.text());
+        showToast("Файл бэкапа ключа загружен");
+      } catch {
+        importedLocalBackup = null;
+        showToast("Некорректный JSON-файл ключа", true);
+      }
+    });
+
+    document.getElementById("vaultSubmitBtn").addEventListener("click", async () => {
+      const errBox = document.getElementById("vaultErrorBox");
+      errBox.style.display = "none";
+      const pass = document.getElementById("masterPassInput").value;
+
+      if (!pass || pass.length < 8) {
+        errBox.textContent = "Мастер-пароль должен содержать минимум 8 символов.";
+        errBox.style.display = "block";
+        return;
+      }
+
+      const btn = document.getElementById("vaultSubmitBtn");
+      btn.disabled = true;
+      try {
+        if (vaultMode === "setup") {
+          const confirmPass = document.getElementById("masterPassConfirmInput").value;
+          if (pass !== confirmPass) {
+            throw new Error("Пароли не совпадают.");
+          }
+          const saveOnServer = document.getElementById("saveBackupCheck").checked;
+          await generateAndSetupVault(pass, saveOnServer);
+          showToast("Ключи созданы и защищены");
+        } else {
+          await unlockVaultWithPassword(pass, importedLocalBackup);
+          showToast("Дворец памяти разблокирован");
+        }
+        closeModal("vaultOverlay");
+        await refreshCurrentScene();
+      } catch (err) {
+        errBox.textContent = err.message || "Ошибка работы с ключами.";
+        errBox.style.display = "block";
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    // ==================== ЗАГРУЗКА СЦЕНЫ И СИНХРОНИЗАЦИЯ ====================
+    async function refreshMe() {
+      appState.me = await apiRequest("/api/v1/me", {}, "Обновление профиля…");
+      syncUI();
+    }
+
+    async function loadSceneNodes(scene) {
+      const parentParam = scene.parentId ? scene.parentId : "root";
+      const data = await apiRequest(`/api/v1/nodes?parent_id=${encodeURIComponent(parentParam)}`, {}, "Загрузка пространства…");
+      scene.objects = (data.items || []).map(item => ({
+        id: item.id,
+        parent_id: item.parent_id,
+        node_type: item.node_type,
+        title: item.title,
+        depth: item.depth,
+        x: Number(item.pos_x || 0),
+        y: Number(item.pos_y || 0),
+        children_count: Number(item.children_count || 0),
+        body_schema_ver: Number(item.body_schema_ver ?? 1),
+        has_body: Boolean(item.has_body)
+      }));
+      updateSceneBounds(scene, false);
+      syncUI();
+    }
+
+    async function refreshCurrentScene() {
+      await loadSceneNodes(getCurrentScene());
+    }
+
+    async function bootApp() {
+      closeModal("accessDeniedOverlay");
+      try {
+        const [me, keyBundle] = await Promise.all([
+          apiRequest("/api/v1/me", {}, "Подключение к серверу…"),
+          apiRequest("/api/v1/crypto/key-bundle", {}, "Проверка ключей…")
+        ]);
+        appState.me = me;
+        appState.keyBundle = keyBundle;
+        syncUI();
+
+        if (!keyBundle.has_public_key) {
+          openVaultSetupModal();
+        } else {
+          openVaultUnlockModal();
+        }
+      } catch (err) {
+        if (err.status !== 403 && err.status !== 401) {
+          showAccessDenied(err.message || "Не удалось подключиться к серверу. Попробуйте снова.");
+        }
+      }
+    }
+
+    document.getElementById("retryBootBtn").addEventListener("click", bootApp);
+
+    // ==================== ХОЛСТ, СЕТКА, ЗУМ, ПЕРЕМЕЩЕНИЕ ====================
+    const canvas = document.getElementById("palaceCanvas");
+    const ctx = canvas.getContext("2d");
+    const drawerWrapper = document.getElementById("drawerWrapper");
+    const drawerHandle = document.getElementById("drawerHandle");
+    const moveToolBtn = document.getElementById("moveToolBtn");
+    const backBtn = document.getElementById("backBtn");
+    const sceneLabel = document.getElementById("sceneLabel");
+    const radiusVal = document.getElementById("radiusVal");
+    const zoomVal = document.getElementById("zoomVal");
+    const depthVal = document.getElementById("depthVal");
+    const quotaVal = document.getElementById("quotaVal");
+
     let viewW = window.innerWidth;
     let viewH = window.innerHeight;
     function resizeCanvas() {
@@ -525,17 +1656,8 @@
       canvas.height = Math.floor(viewH * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
-    window.addEventListener('resize', resizeCanvas);
+    window.addEventListener("resize", resizeCanvas);
     resizeCanvas();
-
-    // Преобразование координат
-    function worldToScreen(wx, wy) {
-      const { cam } = getCurrentScene();
-      return {
-        x: viewW / 2 + (wx - cam.x) * cam.zoom,
-        y: viewH / 2 + (wy - cam.y) * cam.zoom
-      };
-    }
 
     function screenToWorld(sx, sy) {
       const { cam } = getCurrentScene();
@@ -545,131 +1667,151 @@
       };
     }
 
-    // Пересчёт динамического радиуса области
     function updateSceneBounds(scene, immediateExpand = false) {
       let maxOuterDist = 0;
       for (const obj of scene.objects) {
         const dist = Math.hypot(obj.x, obj.y) + OBJ_RADIUS;
         if (dist > maxOuterDist) maxOuterDist = dist;
       }
-
-      const desired = Math.min(
-        MAX_RADIUS,
-        Math.max(MIN_RADIUS, maxOuterDist + BOUNDARY_PADDING)
-      );
+      const desired = Math.min(MAX_RADIUS, Math.max(MIN_RADIUS, maxOuterDist + BOUNDARY_PADDING));
       scene.targetRadius = desired;
-
-      // Если объект касается грани — расширяем мгновенно, чтобы край не отставал
       if (immediateExpand && desired > scene.radius) {
         scene.radius = desired;
       }
     }
 
-    // Обновление UI панелей
     function syncUI() {
       const scene = getCurrentScene();
-      const noteObj = getCurrentNoteObj();
+      const depth = getCurrentDepth();
 
-      moveToolBtn.classList.toggle('active', state.moveToolActive);
-      canvas.classList.toggle('move-mode', state.moveToolActive);
+      moveToolBtn.classList.toggle("active", appState.moveToolActive);
+      canvas.classList.toggle("move-mode", appState.moveToolActive);
 
-      if (noteObj) {
-        backBtn.style.display = 'flex';
-        sceneLabel.textContent = `🌊 ${noteObj.title}`;
-        noteTextBtn.style.display = 'flex';
-        noteTitleInput.value = noteObj.title;
-        noteBodyInput.value = noteObj.text;
+      if (depth > 0) {
+        backBtn.style.display = "flex";
+        sceneLabel.textContent = `🌊 ${scene.title}`;
       } else {
-        backBtn.style.display = 'none';
-        sceneLabel.textContent = '🌌 Галактика';
-        noteTextBtn.style.display = 'none';
-        noteEditorCard.classList.remove('visible');
+        backBtn.style.display = "none";
+        sceneLabel.textContent = "🌌 Галактика";
       }
+
+      const folderBtn = document.getElementById("drawerFolderBtn");
+      const folderBadge = document.getElementById("folderDepthBadge");
+      const blockFolder = depth >= (MAX_DEPTH - 1);
+      folderBtn.classList.toggle("disabled", blockFolder);
+      folderBtn.disabled = blockFolder;
+      folderBadge.style.display = blockFolder ? "inline-block" : "none";
 
       radiusVal.textContent = Math.round(scene.radius);
       zoomVal.textContent = `${Math.round(scene.cam.zoom * 100)}%`;
+      depthVal.textContent = `${depth}/${MAX_DEPTH}`;
+
+      if (appState.me) {
+        const used = formatBytes(appState.me.used_bytes);
+        const q = appState.me.quota_bytes === 0 ? "∞" : formatBytes(appState.me.quota_bytes);
+        quotaVal.textContent = `${used} / ${q}`;
+      }
     }
 
-    // Создание «Пустой заметки»
-    function createEmptyNote() {
-      const scene = getCurrentScene();
-      state.noteCounter += 1;
-      const title = `Заметка #${state.noteCounter}`;
-
-      const newObj = {
-        id: 'note_' + Date.now() + '_' + Math.random().toString(16).slice(2),
-        type: 'empty',
-        title,
-        text: '',
-        x: 0, // Появляется поверх центрального Солнца
-        y: 0,
-        innerScene: createScene('ocean', title)
-      };
-
-      scene.objects.push(newObj);
-      state.selectedObjectId = newObj.id;
-      state.moveToolActive = true; // Автоматически включаем инструмент перемещения
-      drawerWrapper.classList.remove('open');
-
-      updateSceneBounds(scene, true);
-      syncUI();
-      showToast('Заметка создана поверх Солнца. Перетащите её на поле');
-    }
-
-    // Шторка: клик и потягивание вниз
+    // ==================== ВЕРХНЯЯ ШТОРКА И СОЗДАНИЕ УЗЛА ====================
     let drawerDragStartY = null;
-    drawerHandle.addEventListener('pointerdown', (e) => {
-      drawerDragStartY = e.clientY;
-    });
-    window.addEventListener('pointerup', (e) => {
+    drawerHandle.addEventListener("pointerdown", (e) => { drawerDragStartY = e.clientY; });
+    window.addEventListener("pointerup", (e) => {
       if (drawerDragStartY === null) return;
       const dy = e.clientY - drawerDragStartY;
       drawerDragStartY = null;
-      if (dy > 24) {
-        drawerWrapper.classList.add('open');
-      } else if (dy < -24) {
-        drawerWrapper.classList.remove('open');
-      } else {
-        drawerWrapper.classList.toggle('open');
-      }
+      if (dy > 24) drawerWrapper.classList.add("open");
+      else if (dy < -24) drawerWrapper.classList.remove("open");
+      else drawerWrapper.classList.toggle("open");
     });
 
-    document.querySelectorAll('.drawer-option').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        if (btn.classList.contains('disabled')) return;
-        if (btn.dataset.type === 'empty') {
-          createEmptyNote();
-        }
+    document.querySelectorAll(".drawer-option").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (btn.classList.contains("disabled") || btn.disabled) return;
+        const type = btn.dataset.type;
+        drawerWrapper.classList.remove("open");
+        appState.pendingCreateType = type;
+        const meta = NODE_META[type];
+        document.getElementById("createModalTitle").textContent = `${meta.icon} ${meta.label}`;
+        document.getElementById("newNodeTitleInput").value = "";
+        document.getElementById("createNodeError").style.display = "none";
+        openModal("createNodeModal");
+        setTimeout(() => document.getElementById("newNodeTitleInput").focus(), 60);
       });
     });
 
-    // Кнопки правой панели
-    moveToolBtn.addEventListener('click', () => {
-      state.moveToolActive = !state.moveToolActive;
+    async function submitCreateNode() {
+      const type = appState.pendingCreateType;
+      const title = document.getElementById("newNodeTitleInput").value.trim();
+      const errEl = document.getElementById("createNodeError");
+      errEl.style.display = "none";
+
+      if (!title) {
+        errEl.textContent = "Введите название объекта.";
+        errEl.style.display = "block";
+        return;
+      }
+
+      const scene = getCurrentScene();
+      const confirmBtn = document.getElementById("confirmCreateNodeBtn");
+      confirmBtn.disabled = true;
+      try {
+        const created = await apiRequest("/api/v1/nodes", {
+          method: "POST",
+          json: {
+            parent_id: scene.parentId,
+            node_type: type,
+            title,
+            pos_x: 0,
+            pos_y: 0,
+            body_schema_ver: (type === "table_note" || type === "graph_note") ? 0 : 1
+          }
+        }, "Создание объекта…");
+
+        const newObj = {
+          id: created.id,
+          parent_id: created.parent_id,
+          node_type: created.node_type,
+          title: created.title,
+          depth: created.depth,
+          x: 0,
+          y: 0,
+          children_count: 0,
+          body_schema_ver: created.body_schema_ver,
+          has_body: false
+        };
+        scene.objects.push(newObj);
+        appState.selectedObjectId = newObj.id;
+        appState.moveToolActive = true;
+        updateSceneBounds(scene, true);
+        syncUI();
+        closeModal("createNodeModal");
+        showToast("Объект создан в центре. Перетащите его на нужное место");
+      } catch (err) {
+        if (err.code === "DUPLICATE_NAME") {
+          errEl.textContent = "Объект с таким названием уже есть на этом поле. Введите другое имя.";
+        } else {
+          errEl.textContent = err.message || "Не удалось создать объект.";
+        }
+        errEl.style.display = "block";
+      } finally {
+        confirmBtn.disabled = false;
+      }
+    }
+
+    document.getElementById("confirmCreateNodeBtn").addEventListener("click", submitCreateNode);
+    document.getElementById("newNodeTitleInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") submitCreateNode();
+    });
+
+    // ==================== КНОПКИ ПРАВОЙ ПАНЕЛИ И НАВИГАЦИЯ ====================
+    moveToolBtn.addEventListener("click", () => {
+      appState.moveToolActive = !appState.moveToolActive;
       syncUI();
-      showToast(state.moveToolActive ? 'Инструмент перемещения включён' : 'Инструмент перемещения выключен');
+      showToast(appState.moveToolActive ? "Перемещение включено" : "Перемещение выключено");
     });
 
-    noteTextBtn.addEventListener('click', () => {
-      noteEditorCard.classList.toggle('visible');
-    });
-
-    hideEditorBtn.addEventListener('click', () => {
-      noteEditorCard.classList.remove('visible');
-    });
-
-    noteTitleInput.addEventListener('input', () => {
-      const noteObj = getCurrentNoteObj();
-      if (!noteObj) return;
-      noteObj.title = noteTitleInput.value || 'Без названия';
-      noteObj.innerScene.title = noteObj.title;
-      sceneLabel.textContent = `🌊 ${noteObj.title}`;
-    });
-
-    noteBodyInput.addEventListener('input', () => {
-      const noteObj = getCurrentNoteObj();
-      if (noteObj) noteObj.text = noteBodyInput.value;
-    });
+    document.getElementById("lockToolBtn").addEventListener("click", () => lockVault());
 
     function zoomBy(factor, cx = viewW / 2, cy = viewH / 2) {
       const scene = getCurrentScene();
@@ -680,9 +1822,9 @@
       syncUI();
     }
 
-    zoomInBtn.addEventListener('click', () => zoomBy(1.2));
-    zoomOutBtn.addEventListener('click', () => zoomBy(1 / 1.2));
-    centerBtn.addEventListener('click', () => {
+    document.getElementById("zoomInBtn").addEventListener("click", () => zoomBy(1.2));
+    document.getElementById("zoomOutBtn").addEventListener("click", () => zoomBy(1 / 1.2));
+    document.getElementById("centerBtn").addEventListener("click", () => {
       const scene = getCurrentScene();
       scene.cam.x = 0;
       scene.cam.y = 0;
@@ -690,39 +1832,637 @@
       syncUI();
     });
 
-    // Назад в Галактику
-    backBtn.addEventListener('click', () => {
-      if (state.sceneStack.length > 0) {
-        state.sceneStack.pop();
-        state.moveToolActive = false;
-        state.selectedObjectId = null;
-        noteEditorCard.classList.remove('visible');
-        syncUI();
+    backBtn.addEventListener("click", async () => {
+      if (appState.sceneStack.length > 0) {
+        appState.sceneStack.pop();
+        appState.moveToolActive = false;
+        appState.selectedObjectId = null;
+        await refreshCurrentScene();
       }
     });
 
-    // Поиск объекта под курсором (сверху вниз по порядку отрисовки)
+    // ==================== ОТКРЫТИЕ ОБЪЕКТА ПО 2-МУ КЛИКУ ====================
+    async function openObject(obj) {
+      if (obj.node_type === "folder") {
+        const innerScene = createScene("ocean", obj.title, obj.id);
+        appState.sceneStack.push({ id: obj.id, title: obj.title, depth: obj.depth, innerScene });
+        appState.selectedObjectId = null;
+        appState.moveToolActive = false;
+        syncUI();
+        await loadSceneNodes(innerScene);
+        showToast(`Океан папки «${obj.title}»`);
+        return;
+      }
+
+      const detail = await apiRequest(`/api/v1/nodes/${obj.id}`, {}, "Загрузка заметки…");
+      appState.activeDetailNode = detail;
+
+      if (obj.node_type === "file_note") {
+        await openFileNoteModal(detail);
+        return;
+      }
+
+      await openTextOrDraftModal(detail);
+    }
+
+    async function openTextOrDraftModal(detail) {
+      const meta = NODE_META[detail.node_type] || NODE_META.note;
+      document.getElementById("noteModalBadge").textContent = `${meta.icon} ${meta.label}`;
+      document.getElementById("notePathLabel").textContent =
+        "Путь: Галактика / " + (detail.path || [detail.title]).join(" / ");
+      document.getElementById("editNodeTitle").value = detail.title;
+      document.getElementById("noteModalError").style.display = "none";
+
+      const banner = document.getElementById("noteSoonBanner");
+      const bodyLabel = document.getElementById("editNodeBodyLabel");
+      const bodyEl = document.getElementById("editNodeBody");
+
+      let plainText = "";
+      if (detail.body_enc) {
+        try {
+          plainText = await decryptJsonEnvelope(detail.body_enc);
+        } catch {
+          plainText = "";
+          showToast("Не удалось расшифровать содержимое заметки", true);
+        }
+      }
+
+      if (detail.node_type === "table_note" || detail.node_type === "graph_note") {
+        banner.style.display = "block";
+        if (detail.body_schema_ver === 0 && detail.body_enc) {
+          banner.textContent = "⏳ Специализированный редактор скоро появится. Ниже показан ваш расшифрованный черновик из чата (body_schema_ver = 0) — его можно читать и дополнять.";
+        } else {
+          banner.textContent = "⏳ Специализированный редактор скоро появится. Пока вы можете хранить здесь сырой зашифрованный черновик.";
+        }
+        bodyLabel.textContent = "Сырой черновик (шифруется на устройстве)";
+      } else {
+        banner.style.display = "none";
+        bodyLabel.textContent = "Текст заметки (шифруется на устройстве)";
+      }
+
+      bodyEl.value = plainText;
+      openModal("noteModal");
+    }
+
+    document.getElementById("saveNoteBtn").addEventListener("click", async () => {
+      const detail = appState.activeDetailNode;
+      if (!detail) return;
+      const errEl = document.getElementById("noteModalError");
+      errEl.style.display = "none";
+
+      const newTitle = document.getElementById("editNodeTitle").value.trim();
+      const newBody = document.getElementById("editNodeBody").value;
+      if (!newTitle) {
+        errEl.textContent = "Название не может быть пустым.";
+        errEl.style.display = "block";
+        return;
+      }
+
+      try {
+        const aad = `node:${appState.me.id}:${detail.id}:v1`;
+        const encryptedBody = await encryptJsonEnvelope(newBody, aad);
+        await apiRequest(`/api/v1/nodes/${detail.id}`, {
+          method: "PATCH",
+          json: {
+            title: newTitle,
+            body_enc: encryptedBody,
+            body_schema_ver: (detail.node_type === "table_note" || detail.node_type === "graph_note") ? 0 : 1
+          }
+        }, "Сохранение…");
+
+        showToast("Заметка зашифрована и сохранена");
+        closeModal("noteModal");
+        await refreshCurrentScene();
+      } catch (err) {
+        errEl.textContent = err.code === "DUPLICATE_NAME"
+          ? "Такое название уже занято на этом уровне."
+          : (err.message || "Ошибка сохранения.");
+        errEl.style.display = "block";
+      }
+    });
+
+    document.getElementById("deleteNoteBtn").addEventListener("click", async () => {
+      const detail = appState.activeDetailNode;
+      if (!detail) return;
+      if (!confirm(`Удалить «${detail.title}»?`)) return;
+      await apiRequest(`/api/v1/nodes/${detail.id}`, { method: "DELETE" }, "Удаление…");
+      closeModal("noteModal");
+      await Promise.all([refreshCurrentScene(), refreshMe()]);
+      showToast("Объект удалён");
+    });
+
+    // ==================== ФАЙЛОВАЯ ЗАМЕТКА, ЗАГРУЗКА, ПРОСМОТР, ОТПРАВКА В ЧАТ ====================
+    async function openFileNoteModal(detail) {
+      appState.activeDetailNode = detail;
+      document.getElementById("fileNotePathLabel").textContent =
+        "Путь: Галактика / " + (detail.path || [detail.title]).join(" / ");
+      document.getElementById("fileNoteTitleInput").value = detail.title;
+      document.getElementById("fileNoteError").style.display = "none";
+      renderFileNoteQuota();
+      renderFilesList(detail.files || []);
+      await renderLinksList(detail.links || []);
+      openModal("fileNoteModal");
+    }
+
+    function renderFileNoteQuota() {
+      if (!appState.me) return;
+      const used = Number(appState.me.used_bytes || 0);
+      const quota = Number(appState.me.quota_bytes || 0);
+      const maxBin = Number(appState.me.max_file_size_bytes || 20971520);
+      document.getElementById("fileQuotaText").textContent = quota > 0
+        ? `Квота (оригинал): ${formatBytes(used)} / ${formatBytes(quota)}`
+        : `Занято (оригинал): ${formatBytes(used)} / ∞`;
+      document.getElementById("fileMaxSizeText").textContent = `Лимит .bin: ${formatBytes(maxBin)}`;
+      const pct = quota > 0 ? Math.min(100, (used / quota) * 100) : 0;
+      document.getElementById("fileQuotaFill").style.width = `${pct}%`;
+    }
+
+    function renderFilesList(files) {
+      const box = document.getElementById("filesList");
+      box.innerHTML = "";
+      if (!files.length) {
+        box.innerHTML = `<div class="modal-sub">Файлов пока нет.</div>`;
+        return;
+      }
+
+      for (const f of files) {
+        const el = document.createElement("div");
+        el.className = "list-item";
+        el.innerHTML = `
+          <div class="list-item-top">
+            <div class="item-name">📄 ${escapeHtml(f.display_name)}</div>
+          </div>
+          <div class="item-meta">${formatBytes(f.plain_size_bytes)} • ${escapeHtml(f.mime_type)} • ${escapeHtml(f.storage_backend)}</div>
+          <div class="btn-row" style="justify-content:flex-start;">
+            <button class="btn btn-sm btn-primary" data-act="preview">👁 Открыть</button>
+            <button class="btn btn-sm" data-act="send">✈️ В чат</button>
+            <button class="btn btn-sm btn-danger" data-act="del">🗑</button>
+          </div>
+        `;
+        el.querySelector('[data-act="preview"]').addEventListener("click", () => previewFileInApp(f));
+        el.querySelector('[data-act="send"]').addEventListener("click", () => sendFileToChatFlow(f));
+        el.querySelector('[data-act="del"]').addEventListener("click", () => deleteSingleFile(f));
+        box.appendChild(el);
+      }
+    }
+
+    async function renderLinksList(links) {
+      const box = document.getElementById("linksList");
+      box.innerHTML = "";
+      if (!links.length) {
+        box.innerHTML = `<div class="modal-sub">Внешних ссылок пока нет.</div>`;
+        return;
+      }
+
+      for (const lnk of links) {
+        let url = "";
+        try { url = await decryptJsonEnvelope(lnk.url_enc); } catch { url = ""; }
+        const el = document.createElement("div");
+        el.className = "list-item";
+        el.innerHTML = `
+          <div class="list-item-top">
+            <div class="item-name">🔗 ${escapeHtml(lnk.title)}</div>
+            <div style="display:flex; gap:6px;">
+              <button class="btn btn-sm btn-primary" data-act="open">Открыть</button>
+              <button class="btn btn-sm btn-danger" data-act="del">🗑</button>
+            </div>
+          </div>
+          <div class="item-meta">${url ? escapeHtml(url) : "Не удалось расшифровать URL"}</div>
+        `;
+        el.querySelector('[data-act="open"]').addEventListener("click", () => {
+          if (!url) return showToast("URL недоступен", true);
+          if (tg?.openLink) tg.openLink(url);
+          else window.open(url, "_blank", "noopener,noreferrer");
+        });
+        el.querySelector('[data-act="del"]').addEventListener("click", async () => {
+          await apiRequest(`/api/v1/links/${lnk.id}`, { method: "DELETE" }, "Удаление ссылки…");
+          await reloadActiveFileNote();
+          showToast("Ссылка удалена");
+        });
+        box.appendChild(el);
+      }
+    }
+
+    async function reloadActiveFileNote() {
+      if (!appState.activeDetailNode) return;
+      const [detail] = await Promise.all([
+        apiRequest(`/api/v1/nodes/${appState.activeDetailNode.id}`, {}, "Обновление списка…"),
+        refreshMe(),
+        refreshCurrentScene()
+      ]);
+      appState.activeDetailNode = detail;
+      renderFileNoteQuota();
+      renderFilesList(detail.files || []);
+      await renderLinksList(detail.links || []);
+    }
+
+    async function handleUploadFilesList(fileList) {
+      const detail = appState.activeDetailNode;
+      if (!detail || !fileList?.length) return;
+      const errEl = document.getElementById("fileNoteError");
+      errEl.style.display = "none";
+
+      for (const file of [...fileList]) {
+        try {
+          const plainBuf = await file.arrayBuffer();
+          const plainBytes = new Uint8Array(plainBuf);
+          const plainSize = plainBytes.length;
+
+          const quota = Number(appState.me.quota_bytes || 0);
+          if (quota > 0 && (Number(appState.me.used_bytes) + plainSize) > quota) {
+            throw new Error(`Файл «${file.name}» превышает оставшуюся квоту хранилища.`);
+          }
+
+          const blobUuid = generateUuidV4();
+          setLoading(true, `Шифрование «${file.name}» (MPENC1)…`);
+          let cipherBytes;
+          try {
+            cipherBytes = await encryptFileMpenc1(plainBytes, blobUuid);
+          } finally {
+            setLoading(false);
+          }
+
+          const maxBin = Number(appState.me.max_file_size_bytes || 20971520);
+          if (cipherBytes.length > maxBin) {
+            throw new Error(`Зашифрованный файл «${file.name}» (${formatBytes(cipherBytes.length)}) больше лимита ${formatBytes(maxBin)}.`);
+          }
+
+          const metaEnc = await encryptJsonEnvelope(
+            JSON.stringify({ display_name: file.name, mime_type: file.type || "application/octet-stream" }),
+            `file:${appState.me.id}:${blobUuid}:v1`
+          );
+
+          const form = new FormData();
+          form.append("blob", new Blob([cipherBytes], { type: "application/octet-stream" }), `enc_${blobUuid}.bin`);
+          form.append("blob_uuid", blobUuid);
+          form.append("display_name", file.name);
+          form.append("mime_type", file.type || "application/octet-stream");
+          form.append("plain_size_bytes", String(plainSize));
+          form.append("meta_enc", JSON.stringify(metaEnc));
+
+          await apiRequest(`/api/v1/nodes/${detail.id}/files`, { method: "POST", body: form }, `Загрузка «${file.name}»…`);
+          showToast(`Файл «${file.name}» загружен`);
+        } catch (err) {
+          errEl.textContent = err.message || "Ошибка загрузки файла.";
+          errEl.style.display = "block";
+        }
+      }
+      await reloadActiveFileNote();
+    }
+
+    const dropzone = document.getElementById("fileDropzone");
+    const hiddenFileInput = document.getElementById("hiddenFileInput");
+    dropzone.addEventListener("click", () => hiddenFileInput.click());
+    hiddenFileInput.addEventListener("change", (e) => {
+      handleUploadFilesList(e.target.files);
+      hiddenFileInput.value = "";
+    });
+    dropzone.addEventListener("dragover", (e) => { e.preventDefault(); dropzone.classList.add("dragover"); });
+    dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+    dropzone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropzone.classList.remove("dragover");
+      handleUploadFilesList(e.dataTransfer.files);
+    });
+
+    // Просмотр файла внутри Mini App (фото, видео, PDF, текст)
+    async function previewFileInApp(fileMeta) {
+      try {
+        const { buffer, blobUuid } = await apiRequest(
+          `/api/v1/files/${fileMeta.id}/blob`,
+          { rawBinary: true },
+          `Скачивание «${fileMeta.display_name}»…`
+        );
+        setLoading(true, "Расшифровка файла…");
+        let plainBytes;
+        try {
+          plainBytes = await decryptFileMpenc1(buffer, blobUuid || fileMeta.blob_uuid);
+        } finally {
+          setLoading(false);
+        }
+
+        if (appState.activePreviewUrl) URL.revokeObjectURL(appState.activePreviewUrl);
+        const mime = fileMeta.mime_type || "application/octet-stream";
+        const blob = new Blob([plainBytes], { type: mime });
+        const url = URL.createObjectURL(blob);
+        appState.activePreviewUrl = url;
+
+        document.getElementById("previewTitle").textContent = fileMeta.display_name;
+        const dl = document.getElementById("previewDownloadLink");
+        dl.href = url;
+        dl.download = fileMeta.display_name;
+
+        const body = document.getElementById("previewBody");
+        body.innerHTML = "";
+
+        if (mime.startsWith("image/")) {
+          const img = document.createElement("img");
+          img.src = url;
+          body.appendChild(img);
+        } else if (mime.startsWith("video/")) {
+          const vid = document.createElement("video");
+          vid.src = url;
+          vid.controls = true;
+          body.appendChild(vid);
+        } else if (mime === "application/pdf") {
+          const iframe = document.createElement("iframe");
+          iframe.src = url;
+          body.appendChild(iframe);
+        } else if (mime.startsWith("text/") || /\.(txt|md|json|csv|py|js|html|css|log)$/i.test(fileMeta.display_name)) {
+          const pre = document.createElement("pre");
+          pre.className = "preview-text";
+          pre.textContent = textDecoder.decode(plainBytes);
+          body.appendChild(pre);
+        } else {
+          body.innerHTML = `<div class="modal-sub" style="padding:18px;">Предпросмотр для типа <b>${escapeHtml(mime)}</b> не поддерживается. Нажмите «Скачать» или «В чат».</div>`;
+        }
+
+        openModal("previewModal");
+      } catch (err) {
+        showToast(err.message || "Не удалось открыть файл", true);
+      }
+    }
+
+    function closePreview() {
+      closeModal("previewModal");
+      document.getElementById("previewBody").innerHTML = "";
+      if (appState.activePreviewUrl) {
+        URL.revokeObjectURL(appState.activePreviewUrl);
+        appState.activePreviewUrl = null;
+      }
+    }
+    document.getElementById("closePreviewBtn").addEventListener("click", closePreview);
+    document.getElementById("closePreviewBtn2").addEventListener("click", closePreview);
+
+    // Кнопка «Прислать в чат» (Вариант А: локальная расшифровка + проверка дублей + последовательная отправка по одному)
+    async function sendFileToChatFlow(fileMeta) {
+      try {
+        const dupResp = await apiRequest(`/api/v1/files/${fileMeta.id}/duplicates`, {}, "Проверка совпадений имени…");
+        const items = dupResp.items || [fileMeta];
+
+        let toSend = [fileMeta];
+        if (items.length > 1) {
+          const sendAll = confirm(
+            `Найдено ${items.length} файлов с именем «${fileMeta.display_name}» в разных папках.\n\n` +
+            `Нажмите ОК, чтобы отправить ВСЕ ${items.length} вариантов по очереди (с путями), или Отмена, чтобы отправить только этот файл.\n\n` +
+            `⚠️ Внимание: при отправке в чат расшифрованный файл кратковременно проходит через RAM сервера и Telegram.`
+          );
+          toSend = sendAll ? items : [fileMeta];
+        } else {
+          const ok = confirm(
+            `Отправить «${fileMeta.display_name}» в чат с ботом?\n\n` +
+            `⚠️ Расшифрованный файл кратковременно пройдёт через RAM сервера (без записи на диск) и серверы Telegram.`
+          );
+          if (!ok) return;
+        }
+
+        for (let i = 0; i < toSend.length; i++) {
+          const item = toSend[i];
+          const progress = toSend.length > 1 ? ` (${i + 1}/${toSend.length})` : "";
+          const { buffer, blobUuid } = await apiRequest(
+            `/api/v1/files/${item.id}/blob`,
+            { rawBinary: true },
+            `Скачивание${progress}…`
+          );
+
+          setLoading(true, `Расшифровка${progress}…`);
+          let plainBytes;
+          try {
+            plainBytes = await decryptFileMpenc1(buffer, blobUuid || item.blob_uuid);
+          } finally {
+            setLoading(false);
+          }
+
+          const form = new FormData();
+          form.append("file", new Blob([plainBytes], { type: item.mime_type || "application/octet-stream" }), item.display_name);
+          form.append("filename", item.display_name);
+
+          await apiRequest(`/api/v1/files/${item.id}/send-to-chat`, { method: "POST", body: form }, `Отправка в чат${progress}…`);
+        }
+
+        showToast(toSend.length > 1 ? `Отправлено файлов в чат: ${toSend.length}` : "Файл и путь отправлены в чат");
+      } catch (err) {
+        showToast(err.message || "Ошибка отправки в чат", true);
+      }
+    }
+
+    async function deleteSingleFile(fileMeta) {
+      if (!confirm(`Удалить файл «${fileMeta.display_name}»?`)) return;
+      await apiRequest(`/api/v1/files/${fileMeta.id}`, { method: "DELETE" }, "Удаление файла…");
+      await reloadActiveFileNote();
+      showToast("Файл удалён");
+    }
+
+    document.getElementById("saveFileNoteTitleBtn").addEventListener("click", async () => {
+      const detail = appState.activeDetailNode;
+      if (!detail) return;
+      const newTitle = document.getElementById("fileNoteTitleInput").value.trim();
+      const errEl = document.getElementById("fileNoteError");
+      errEl.style.display = "none";
+      if (!newTitle) return;
+      try {
+        await apiRequest(`/api/v1/nodes/${detail.id}`, { method: "PATCH", json: { title: newTitle } }, "Сохранение имени…");
+        await reloadActiveFileNote();
+        showToast("Название обновлено");
+      } catch (err) {
+        errEl.textContent = err.code === "DUPLICATE_NAME" ? "Имя уже занято на этом уровне." : err.message;
+        errEl.style.display = "block";
+      }
+    });
+
+    document.getElementById("addLinkBtn").addEventListener("click", async () => {
+      const detail = appState.activeDetailNode;
+      if (!detail) return;
+      const title = document.getElementById("newLinkTitle").value.trim();
+      const url = document.getElementById("newLinkUrl").value.trim();
+      if (!title || !url) return showToast("Укажите название и URL ссылки", true);
+
+      const urlEnc = await encryptJsonEnvelope(url, `link:${appState.me.id}:${detail.id}:v1`);
+      await apiRequest(`/api/v1/nodes/${detail.id}/links`, {
+        method: "POST",
+        json: { title, url_enc: urlEnc }
+      }, "Добавление ссылки…");
+
+      document.getElementById("newLinkTitle").value = "";
+      document.getElementById("newLinkUrl").value = "";
+      await reloadActiveFileNote();
+      showToast("Внешняя ссылка добавлена (0 Б)");
+    });
+
+    document.getElementById("deleteFileNoteBtn").addEventListener("click", async () => {
+      const detail = appState.activeDetailNode;
+      if (!detail) return;
+      if (!confirm(`Удалить файловую заметку «${detail.title}» и все файлы внутри?`)) return;
+      await apiRequest(`/api/v1/nodes/${detail.id}`, { method: "DELETE" }, "Удаление…");
+      closeModal("fileNoteModal");
+      await Promise.all([refreshCurrentScene(), refreshMe()]);
+      showToast("Файловая заметка удалена");
+    });
+
+    // ==================== ГЛОБАЛЬНЫЙ ПОИСК И ПЕРЕХОД К ОБЪЕКТУ ====================
+    document.getElementById("searchToolBtn").addEventListener("click", () => {
+      document.getElementById("searchResults").innerHTML = "";
+      openModal("searchModal");
+      setTimeout(() => document.getElementById("searchQueryInput").focus(), 60);
+    });
+
+    async function runGlobalSearch() {
+      const q = document.getElementById("searchQueryInput").value.trim();
+      const box = document.getElementById("searchResults");
+      if (!q) { box.innerHTML = ""; return; }
+
+      const resp = await apiRequest(`/api/v1/search?q=${encodeURIComponent(q)}`, {}, "Поиск…");
+      box.innerHTML = "";
+      if (!resp.items?.length) {
+        box.innerHTML = `<div class="modal-sub">Ничего не найдено.</div>`;
+        return;
+      }
+
+      for (const hit of resp.items) {
+        const icon = hit.kind === "file" ? "📄" : hit.kind === "link" ? "🔗" : (NODE_META[hit.node_type]?.icon || "📌");
+        const el = document.createElement("div");
+        el.className = "list-item search-hit";
+        el.innerHTML = `
+          <div class="item-name">${icon} ${escapeHtml(hit.title)}</div>
+          <div class="item-meta">Галактика / ${escapeHtml((hit.path || []).join(" / "))}</div>
+        `;
+        el.addEventListener("click", () => navigateToSearchHit(hit));
+        box.appendChild(el);
+      }
+    }
+
+    async function navigateToSearchHit(hit) {
+      closeModal("searchModal");
+      const treeResp = await apiRequest("/api/v1/nodes/tree", {}, "Переход к объекту…");
+      const byId = new Map((treeResp.items || []).map(it => [it.id, it]));
+
+      const targetNode = byId.get(hit.node_id);
+      if (!targetNode) return;
+
+      const chain = [];
+      let currParentId = targetNode.node_type === "folder" ? targetNode.id : targetNode.parent_id;
+      while (currParentId && byId.has(currParentId)) {
+        const p = byId.get(currParentId);
+        chain.unshift(p);
+        currParentId = p.parent_id;
+      }
+
+      appState.sceneStack = [];
+      for (const folderItem of chain) {
+        const sc = createScene("ocean", folderItem.title, folderItem.id);
+        appState.sceneStack.push({ id: folderItem.id, title: folderItem.title, depth: folderItem.depth, innerScene: sc });
+      }
+      await refreshCurrentScene();
+
+      if (targetNode.node_type !== "folder") {
+        const found = getCurrentScene().objects.find(o => o.id === targetNode.id);
+        if (found) {
+          appState.selectedObjectId = found.id;
+          getCurrentScene().cam.x = found.x;
+          getCurrentScene().cam.y = found.y;
+          await openObject(found);
+        }
+      }
+    }
+
+    document.getElementById("runSearchBtn").addEventListener("click", runGlobalSearch);
+    document.getElementById("searchQueryInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") runGlobalSearch();
+    });
+
+    // ==================== НАСТРОЙКИ ХРАНИЛИЩА (tg_default / tg_custom / migrate) ====================
+    function renderStorageModal(data) {
+      const box = document.getElementById("storageStatusContent");
+      const activeText = data.active_backend === "tg_custom"
+        ? `🔐 Личный канал: <b>${escapeHtml(data.custom_tg_title || String(data.custom_tg_chat_id))}</b> (<code>${data.custom_tg_chat_id}</code>)`
+        : `☁️ Архив по умолчанию (<code>tg_default</code>)`;
+
+      const statsHtml = (data.stats || []).length
+        ? data.stats.map(s => `• <code>${escapeHtml(s.storage_backend)}</code>: ${s.files_count} шт. (${formatBytes(s.plain_size_bytes)})`).join("<br/>")
+        : "Файлов пока нет.";
+
+      let migHtml = "Миграций не запускалось.";
+      if (data.latest_migration) {
+        const m = data.latest_migration;
+        migHtml = `Статус: <b>${escapeHtml(m.status)}</b> (${escapeHtml(m.source_backend)} → ${escapeHtml(m.target_backend)}) • ${m.migrated_files}/${m.total_files}, ошибок: ${m.failed_files}`;
+      }
+
+      box.innerHTML = `
+        <div class="list-item"><div class="item-meta">Активное хранилище</div><div class="item-name">${activeText}</div></div>
+        <div class="list-item"><div class="item-meta">Распределение файлов</div><div class="item-name" style="font-weight:400;">${statsHtml}</div></div>
+        <div class="list-item"><div class="item-meta">Последняя миграция</div><div class="item-name" style="font-weight:400;">${migHtml}</div></div>
+      `;
+    }
+
+    document.getElementById("storageToolBtn").addEventListener("click", async () => {
+      document.getElementById("storageErrorBox").style.display = "none";
+      const data = await apiRequest("/api/v1/storage", {}, "Загрузка статуса хранилища…");
+      renderStorageModal(data);
+      openModal("storageModal");
+    });
+
+    document.getElementById("verifyCustomChannelBtn").addEventListener("click", async () => {
+      const errBox = document.getElementById("storageErrorBox");
+      errBox.style.display = "none";
+      const raw = document.getElementById("customChannelIdInput").value.trim();
+      if (!/^-?\d+$/.test(raw)) {
+        errBox.textContent = "Введите числовой ID приватного канала вида -1001234567890.";
+        errBox.style.display = "block";
+        return;
+      }
+      try {
+        const data = await apiRequest("/api/v1/storage/custom/verify", {
+          method: "POST",
+          json: { channel_id: Number(raw) }
+        }, "Проверка прав и тестовая запись…");
+        renderStorageModal(data);
+        await refreshMe();
+        showToast("Личный канал подключён");
+      } catch (err) {
+        errBox.textContent = err.message || "Не удалось подключить канал.";
+        errBox.style.display = "block";
+      }
+    });
+
+    document.getElementById("switchDefaultStorageBtn").addEventListener("click", async () => {
+      const data = await apiRequest("/api/v1/storage/switch-default", { method: "POST" }, "Переключение…");
+      renderStorageModal(data);
+      await refreshMe();
+      showToast("Переключено на tg_default");
+    });
+
+    document.getElementById("startMigrationBtn").addEventListener("click", async () => {
+      const errBox = document.getElementById("storageErrorBox");
+      errBox.style.display = "none";
+      try {
+        await apiRequest("/api/v1/storage/migrate", { method: "POST" }, "Запуск миграции…");
+        const data = await apiRequest("/api/v1/storage", {}, "Обновление статуса…");
+        renderStorageModal(data);
+        showToast("Миграция запущена в фоне");
+      } catch (err) {
+        errBox.textContent = err.message || "Ошибка запуска миграции.";
+        errBox.style.display = "block";
+      }
+    });
+
+    // ==================== ВЗАИМОДЕЙСТВИЕ С ХОЛСТОМ (МЫШЬ + МУЛЬТИТАЧ) ====================
     function hitTestObject(wx, wy) {
       const { objects } = getCurrentScene();
       for (let i = objects.length - 1; i >= 0; i--) {
         const obj = objects[i];
-        if (Math.hypot(wx - obj.x, wy - obj.y) <= OBJ_RADIUS + 6) {
-          return obj;
-        }
+        if (Math.hypot(wx - obj.x, wy - obj.y) <= OBJ_RADIUS + 8) return obj;
       }
       return null;
     }
 
-    // Управление указателями (мышь + мультитач pinch-to-zoom)
     const activePointers = new Map();
-    let interaction = null; // { mode: 'dragObj' | 'pan', obj, startX, startY, offsetX, offsetY, moved }
+    let interaction = null;
     let lastPinchDist = null;
 
-    canvas.addEventListener('pointerdown', (e) => {
+    canvas.addEventListener("pointerdown", (e) => {
       canvas.setPointerCapture(e.pointerId);
       activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
-      // Если 2 пальца — переходим в pinch-to-zoom
       if (activePointers.size === 2) {
         interaction = null;
         const pts = [...activePointers.values()];
@@ -730,18 +2470,17 @@
         return;
       }
 
-      // Закрываем шторку при клике на поле
-      if (drawerWrapper.classList.contains('open')) {
-        drawerWrapper.classList.remove('open');
+      if (drawerWrapper.classList.contains("open")) {
+        drawerWrapper.classList.remove("open");
       }
 
       const worldPt = screenToWorld(e.clientX, e.clientY);
       const hitObj = hitTestObject(worldPt.x, worldPt.y);
 
       if (hitObj) {
-        state.selectedObjectId = hitObj.id;
+        appState.selectedObjectId = hitObj.id;
         interaction = {
-          mode: state.moveToolActive ? 'dragObj' : 'tapObj',
+          mode: appState.moveToolActive ? "dragObj" : "tapObj",
           obj: hitObj,
           startX: e.clientX,
           startY: e.clientY,
@@ -752,29 +2491,26 @@
       } else {
         const scene = getCurrentScene();
         interaction = {
-          mode: 'pan',
+          mode: "pan",
           startX: e.clientX,
           startY: e.clientY,
           camStartX: scene.cam.x,
           camStartY: scene.cam.y,
           moved: false
         };
-        canvas.classList.add('dragging');
+        canvas.classList.add("dragging");
       }
     });
 
-    canvas.addEventListener('pointermove', (e) => {
+    canvas.addEventListener("pointermove", (e) => {
       if (!activePointers.has(e.pointerId)) return;
       activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
-      // Pinch-to-zoom
       if (activePointers.size === 2) {
         const pts = [...activePointers.values()];
         const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
         if (lastPinchDist && dist > 10) {
-          const midX = (pts[0].x + pts[1].x) / 2;
-          const midY = (pts[0].y + pts[1].y) / 2;
-          zoomBy(dist / lastPinchDist, midX, midY);
+          zoomBy(dist / lastPinchDist, (pts[0].x + pts[1].x) / 2, (pts[0].y + pts[1].y) / 2);
         }
         lastPinchDist = dist;
         return;
@@ -783,18 +2519,14 @@
       if (!interaction) return;
       const dx = e.clientX - interaction.startX;
       const dy = e.clientY - interaction.startY;
-      if (Math.hypot(dx, dy) > 6) {
-        interaction.moved = true;
-      }
+      if (Math.hypot(dx, dy) > 6) interaction.moved = true;
 
       const scene = getCurrentScene();
-
-      if (interaction.mode === 'dragObj' && interaction.moved) {
+      if (interaction.mode === "dragObj" && interaction.moved) {
         const worldPt = screenToWorld(e.clientX, e.clientY);
         let nx = worldPt.x - interaction.offsetX;
         let ny = worldPt.y - interaction.offsetY;
 
-        // Ограничение максимального радиуса поля (1000 px с учётом 50 px запаса и размера коробки)
         const maxCenterDist = MAX_RADIUS - BOUNDARY_PADDING - OBJ_RADIUS;
         const dist = Math.hypot(nx, ny);
         if (dist > maxCenterDist) {
@@ -802,77 +2534,81 @@
           nx *= scale;
           ny *= scale;
         }
-
         interaction.obj.x = nx;
         interaction.obj.y = ny;
-
-        // Динамическое расширение при касании грани / пересчёт радиуса
         updateSceneBounds(scene, true);
-      } else if (interaction.mode === 'pan') {
+      } else if (interaction.mode === "pan") {
         scene.cam.x = interaction.camStartX - dx / scene.cam.zoom;
         scene.cam.y = interaction.camStartY - dy / scene.cam.zoom;
       }
     });
 
-    function endPointer(e) {
+    async function endPointer(e) {
       activePointers.delete(e.pointerId);
       if (activePointers.size < 2) lastPinchDist = null;
-      canvas.classList.remove('dragging');
+      canvas.classList.remove("dragging");
 
       if (!interaction) return;
-
-      // Обработка клика (без перетаскивания) по объекту
-      if (!interaction.moved && interaction.obj) {
-        if (state.moveToolActive) {
-          // 1-й клик: выключаем инструмент перемещения
-          state.moveToolActive = false;
-          syncUI();
-          showToast('Перемещение выключено. Нажмите ещё раз, чтобы войти внутрь');
-        } else {
-          // 2-й клик: заходим внутрь заметки (Океан)
-          state.sceneStack.push(interaction.obj);
-          state.selectedObjectId = null;
-          noteEditorCard.classList.add('visible');
-          syncUI();
-          showToast(`Внутри «${interaction.obj.title}» (Океан)`);
-        }
-      } else if (interaction.mode === 'dragObj') {
-        // После отпускания пересчитываем область (если объект приблизили — плавно сожмётся)
-        updateSceneBounds(getCurrentScene(), false);
-      }
-
+      const finished = interaction;
       interaction = null;
+
+      if (!finished.moved && finished.obj) {
+        if (appState.moveToolActive) {
+          appState.moveToolActive = false;
+          syncUI();
+          showToast("Перемещение выключено. Нажмите ещё раз, чтобы открыть");
+        } else {
+          try {
+            await openObject(finished.obj);
+          } catch (err) {
+            showToast(err.message || "Ошибка открытия объекта", true);
+          }
+        }
+      } else if (finished.mode === "dragObj" && finished.moved) {
+        updateSceneBounds(getCurrentScene(), false);
+        try {
+          await apiRequest(`/api/v1/nodes/${finished.obj.id}`, {
+            method: "PATCH",
+            json: { pos_x: Math.round(finished.obj.x * 10) / 10, pos_y: Math.round(finished.obj.y * 10) / 10 }
+          }, "Сохранение позиции…");
+        } catch (err) {
+          showToast("Не удалось сохранить координаты", true);
+        }
+      }
     }
 
-    canvas.addEventListener('pointerup', endPointer);
-    canvas.addEventListener('pointercancel', endPointer);
-
-    // Зум колёсиком мыши
-    canvas.addEventListener('wheel', (e) => {
+    canvas.addEventListener("pointerup", endPointer);
+    canvas.addEventListener("pointercancel", endPointer);
+    canvas.addEventListener("wheel", (e) => {
       e.preventDefault();
-      const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
-      zoomBy(factor, e.clientX, e.clientY);
+      zoomBy(e.deltaY < 0 ? 1.12 : 1 / 1.12, e.clientX, e.clientY);
     }, { passive: false });
 
-    // Отрисовка Солнца в центре
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    // ==================== ОТРИСОВКА СОЛНЦА, КОРОБОК И СЕТКИ ====================
     function drawSun(ctx) {
       const t = performance.now() * 0.0015;
       const pulse = 1 + Math.sin(t) * 0.04;
 
-      // Свечение
       const glow = ctx.createRadialGradient(0, 0, 10, 0, 0, 72 * pulse);
-      glow.addColorStop(0, 'rgba(255, 214, 102, 0.95)');
-      glow.addColorStop(0.45, 'rgba(245, 158, 11, 0.45)');
-      glow.addColorStop(1, 'rgba(245, 158, 11, 0)');
+      glow.addColorStop(0, "rgba(255, 214, 102, 0.95)");
+      glow.addColorStop(0.45, "rgba(245, 158, 11, 0.45)");
+      glow.addColorStop(1, "rgba(245, 158, 11, 0)");
       ctx.fillStyle = glow;
       ctx.beginPath();
       ctx.arc(0, 0, 72 * pulse, 0, Math.PI * 2);
       ctx.fill();
 
-      // Лучи
       ctx.save();
       ctx.rotate(t * 0.2);
-      ctx.strokeStyle = 'rgba(253, 224, 71, 0.55)';
+      ctx.strokeStyle = "rgba(253, 224, 71, 0.55)";
       ctx.lineWidth = 2;
       for (let i = 0; i < 12; i++) {
         const angle = (i * Math.PI) / 6;
@@ -883,25 +2619,23 @@
       }
       ctx.restore();
 
-      // Диск Солнца
       const core = ctx.createRadialGradient(-6, -6, 4, 0, 0, 28);
-      core.addColorStop(0, '#fef9c3');
-      core.addColorStop(0.6, '#facc15');
-      core.addColorStop(1, '#ea580c');
+      core.addColorStop(0, "#fef9c3");
+      core.addColorStop(0.6, "#facc15");
+      core.addColorStop(1, "#ea580c");
       ctx.fillStyle = core;
       ctx.beginPath();
       ctx.arc(0, 0, 28, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Отрисовка «Коробки» (Пустая заметка — временная векторная иконка)
-    function drawBoxNote(ctx, obj, isSelected) {
+    function drawBoxObject(ctx, obj, isSelected) {
+      const palette = NODE_META[obj.node_type] || NODE_META.note;
       ctx.save();
       ctx.translate(obj.x, obj.y);
 
-      // Подсветка, если коробка выбрана или активен режим перемещения
-      if (isSelected && state.moveToolActive) {
-        ctx.strokeStyle = '#f59e0b';
+      if (isSelected && appState.moveToolActive) {
+        ctx.strokeStyle = "#f59e0b";
         ctx.lineWidth = 2;
         ctx.setLineDash([5, 4]);
         ctx.beginPath();
@@ -910,64 +2644,51 @@
         ctx.setLineDash([]);
       }
 
-      // Изометрическая коробка
-      // Верхняя грань
-      ctx.fillStyle = '#eab376';
+      ctx.fillStyle = palette.top;
       ctx.beginPath();
-      ctx.moveTo(0, -24);
-      ctx.lineTo(24, -12);
-      ctx.lineTo(0, 0);
-      ctx.lineTo(-24, -12);
+      ctx.moveTo(0, -24); ctx.lineTo(24, -12); ctx.lineTo(0, 0); ctx.lineTo(-24, -12);
       ctx.closePath();
       ctx.fill();
-      ctx.strokeStyle = '#78350f';
+      ctx.strokeStyle = palette.stroke;
       ctx.lineWidth = 1.5;
       ctx.stroke();
 
-      // Левая грань
-      ctx.fillStyle = '#c98a4b';
+      ctx.fillStyle = palette.left;
       ctx.beginPath();
-      ctx.moveTo(-24, -12);
-      ctx.lineTo(0, 0);
-      ctx.lineTo(0, 24);
-      ctx.lineTo(-24, 12);
+      ctx.moveTo(-24, -12); ctx.lineTo(0, 0); ctx.lineTo(0, 24); ctx.lineTo(-24, 12);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
-      // Правая грань
-      ctx.fillStyle = '#a46b35';
+      ctx.fillStyle = palette.right;
       ctx.beginPath();
-      ctx.moveTo(24, -12);
-      ctx.lineTo(0, 0);
-      ctx.lineTo(0, 24);
-      ctx.lineTo(24, 12);
+      ctx.moveTo(24, -12); ctx.lineTo(0, 0); ctx.lineTo(0, 24); ctx.lineTo(24, 12);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
-      // Скотч на крышке
-      ctx.strokeStyle = 'rgba(255, 245, 220, 0.7)';
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.55)";
+      ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.moveTo(-11, -18);
-      ctx.lineTo(11, -6);
+      ctx.moveTo(-10, -17); ctx.lineTo(10, -7);
       ctx.stroke();
 
-      // Подпись под коробкой
-      ctx.fillStyle = 'rgba(248, 250, 252, 0.92)';
-      ctx.font = '500 12px -apple-system, BlinkMacSystemFont, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(obj.title, 0, 40);
+      ctx.font = "14px -apple-system, BlinkMacSystemFont, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(palette.icon, 0, -28);
+
+      const shortTitle = obj.title.length > 22 ? obj.title.slice(0, 21) + "…" : obj.title;
+      const labelText = `${shortTitle} [${obj.children_count ?? 0}]`;
+      ctx.fillStyle = "rgba(248, 250, 252, 0.94)";
+      ctx.font = "500 12px -apple-system, BlinkMacSystemFont, sans-serif";
+      ctx.fillText(labelText, 0, 41);
 
       ctx.restore();
     }
 
-    // Главный цикл рендера
     function render() {
       const scene = getCurrentScene();
 
-      // Плавное изменение радиуса (сжатие/расширение)
       const diff = scene.targetRadius - scene.radius;
       if (Math.abs(diff) > 0.3) {
         scene.radius += diff * 0.14;
@@ -976,10 +2697,8 @@
         scene.radius = scene.targetRadius;
       }
 
-      const isOcean = scene.theme === 'ocean';
-
-      // Внешний фон (за пределами активного радиуса)
-      ctx.fillStyle = isOcean ? '#021222' : '#000000';
+      const isOcean = scene.theme === "ocean";
+      ctx.fillStyle = isOcean ? "#021222" : "#000000";
       ctx.fillRect(0, 0, viewW, viewH);
 
       ctx.save();
@@ -988,60 +2707,39 @@
       ctx.translate(-scene.cam.x, -scene.cam.y);
 
       const R = scene.radius;
-
-      // Ограничиваем сетку областью текущего радиуса
       ctx.save();
       ctx.beginPath();
       ctx.arc(0, 0, R, 0, Math.PI * 2);
       ctx.clip();
 
-      // Фон внутри активного поля
-      ctx.fillStyle = isOcean ? '#062c4f' : '#050507';
+      ctx.fillStyle = isOcean ? "#062c4f" : "#050507";
       ctx.fillRect(-R, -R, R * 2, R * 2);
 
-      // Клетка (белая для Галактики, голубая для Океана)
-      ctx.strokeStyle = isOcean
-        ? 'rgba(125, 211, 252, 0.28)'
-        : 'rgba(255, 255, 255, 0.22)';
+      ctx.strokeStyle = isOcean ? "rgba(125, 211, 252, 0.28)" : "rgba(255, 255, 255, 0.22)";
       ctx.lineWidth = 1 / scene.cam.zoom;
 
       const start = -Math.ceil(R / GRID_STEP) * GRID_STEP;
       const end = Math.ceil(R / GRID_STEP) * GRID_STEP;
-
       ctx.beginPath();
-      for (let x = start; x <= end; x += GRID_STEP) {
-        ctx.moveTo(x, -R);
-        ctx.lineTo(x, R);
-      }
-      for (let y = start; y <= end; y += GRID_STEP) {
-        ctx.moveTo(-R, y);
-        ctx.lineTo(R, y);
-      }
+      for (let x = start; x <= end; x += GRID_STEP) { ctx.moveTo(x, -R); ctx.lineTo(x, R); }
+      for (let y = start; y <= end; y += GRID_STEP) { ctx.moveTo(-R, y); ctx.lineTo(R, y); }
       ctx.stroke();
 
-      // Оси центра
-      ctx.strokeStyle = isOcean
-        ? 'rgba(186, 230, 253, 0.35)'
-        : 'rgba(255, 255, 255, 0.32)';
+      ctx.strokeStyle = isOcean ? "rgba(186, 230, 253, 0.35)" : "rgba(255, 255, 255, 0.32)";
       ctx.beginPath();
       ctx.moveTo(-R, 0); ctx.lineTo(R, 0);
       ctx.moveTo(0, -R); ctx.lineTo(0, R);
       ctx.stroke();
-
       ctx.restore();
 
-      // Видимая граница активной области
-      ctx.strokeStyle = isOcean
-        ? 'rgba(56, 189, 248, 0.75)'
-        : 'rgba(255, 255, 255, 0.65)';
+      ctx.strokeStyle = isOcean ? "rgba(56, 189, 248, 0.75)" : "rgba(255, 255, 255, 0.65)";
       ctx.lineWidth = 2 / scene.cam.zoom;
       ctx.beginPath();
       ctx.arc(0, 0, R, 0, Math.PI * 2);
       ctx.stroke();
 
-      // Максимальный предел (1000 px) — еле заметный пунктир, если приблизились
       if (R > MAX_RADIUS - 180) {
-        ctx.strokeStyle = 'rgba(248, 113, 113, 0.35)';
+        ctx.strokeStyle = "rgba(248, 113, 113, 0.35)";
         ctx.lineWidth = 1.5 / scene.cam.zoom;
         ctx.setLineDash([8 / scene.cam.zoom, 8 / scene.cam.zoom]);
         ctx.beginPath();
@@ -1050,19 +2748,17 @@
         ctx.setLineDash([]);
       }
 
-      // Центральное Солнце (в Галактике) или маяк/ядро (в Океане)
       if (!isOcean) {
         drawSun(ctx);
       } else {
-        ctx.fillStyle = 'rgba(125, 211, 252, 0.25)';
+        ctx.fillStyle = "rgba(125, 211, 252, 0.25)";
         ctx.beginPath();
         ctx.arc(0, 0, 14, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      // Объекты на поле
       for (const obj of scene.objects) {
-        drawBoxNote(ctx, obj, obj.id === state.selectedObjectId);
+        drawBoxObject(ctx, obj, obj.id === appState.selectedObjectId);
       }
 
       ctx.restore();
@@ -1071,6 +2767,7 @@
 
     syncUI();
     render();
+    bootApp();
   </script>
 </body>
 </html>
