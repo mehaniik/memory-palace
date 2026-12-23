@@ -666,7 +666,7 @@
     <button id="moveToolBtn" class="tool-btn" title="Инструмент перемещения">✋</button>
     <button id="searchToolBtn" class="tool-btn" title="Глобальный поиск">🔎</button>
     <button id="storageToolBtn" class="tool-btn" title="Хранилище файлов">🗄️</button>
-    <button id="lockToolBtn" class="tool-btn" title="Заблокировать (сбросить ключ из памяти)">🔒</button>
+    <button id="logoutToolBtn" class="tool-btn" title="Выйти из Дворца (потребуется мастер-пароль)">🚪</button>
     <div class="tool-divider"></div>
     <button id="zoomInBtn" class="tool-btn" title="Приблизить">＋</button>
     <button id="zoomOutBtn" class="tool-btn" title="Отдалить">－</button>
@@ -704,7 +704,7 @@
       <div id="vaultDesc" class="modal-sub"></div>
 
       <div class="warning-box">
-        ⚠️ <b>Zero-knowledge:</b> мастер-пароль никогда не отправляется на сервер и не сохраняется в памяти браузера.
+        ⚠️ <b>Zero-knowledge:</b> мастер-пароль никогда не отправляется на сервер и нигде не сохраняется в открытом виде.
         При утере мастер-пароля расшифровать заметки и файлы будет <b>невозможно</b> — запишите его в менеджер паролей.
       </div>
 
@@ -721,6 +721,14 @@
       <label id="backupCheckboxWrap" class="checkbox-row" style="display:none;">
         <input id="saveBackupCheck" type="checkbox" checked />
         <span>Сохранить зашифрованный бэкап ключа на сервере (PBKDF2 600 000 итераций), чтобы открывать заметки с телефона и ноутбука.</span>
+      </label>
+
+      <label id="rememberDeviceWrap" class="checkbox-row">
+        <input id="rememberDeviceCheck" type="checkbox" checked />
+        <span>
+          <strong style="color:var(--text-main); font-weight:500;">Запомнить это устройство</strong><br/>
+          <span style="font-size:11px; color:var(--text-muted);">Не запрашивать мастер-пароль при следующем входе</span>
+        </span>
       </label>
 
       <div id="importKeyFileWrap" style="display:none;">
@@ -891,6 +899,27 @@
         <button id="switchDefaultStorageBtn" class="btn btn-sm">Переключить на tg_default</button>
         <button id="startMigrationBtn" class="btn btn-primary btn-sm">🚚 Перенести старые файлы</button>
       </div>
+      <div style="border-top:1px solid var(--panel-border); padding-top:10px; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+        <div class="modal-sub">При следующем входе потребуется снова ввести мастер-пароль</div>
+        <button id="storageLogoutBtn" class="btn btn-danger btn-sm">🚪 Выйти из Дворца</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== МОДАЛКА: ВЫХОД ИЗ ДВОРЦА ==================== -->
+  <div id="logoutModal" class="overlay">
+    <div class="modal-card" style="width:min(420px, 100%);">
+      <div class="modal-header">
+        <div class="modal-title">🚪 Выйти из Дворца</div>
+        <button class="btn btn-sm" data-close-modal="logoutModal">✕</button>
+      </div>
+      <div class="modal-sub">
+        При следующем входе потребуется снова ввести мастер-пароль. Сохранённый ключ будет удалён с этого устройства, сами заметки и файлы на сервере не затрагиваются.
+      </div>
+      <div class="btn-row">
+        <button class="btn" data-close-modal="logoutModal">Отмена</button>
+        <button id="confirmLogoutBtn" class="btn btn-danger">🚪 Выйти из Дворца</button>
+      </div>
     </div>
   </div>
 
@@ -920,6 +949,9 @@
     const MPENC_MAGIC = new Uint8Array([0x4d, 0x50, 0x45, 0x4e, 0x43, 0x31]); // "MPENC1"
     const MPENC_CHUNK_SIZE = 1024 * 1024; // 1 МБ
     const INACTIVITY_LOCK_MS = 15 * 60 * 1000; // 15 минут
+    const KEYSTORE_DB_NAME = "MemoryPalaceKeyStore";
+    const KEYSTORE_STORE_NAME = "keys";
+    const KEYSTORE_DB_VERSION = 1;
 
     const NODE_META = {
       note:       { label: "Пустая заметка",    icon: "📦", top: "#eab376", left: "#c98a4b", right: "#a46b35", stroke: "#78350f" },
@@ -955,10 +987,12 @@
       inFlightRequests: 0
     };
 
-    // Ключи хранятся ТОЛЬКО в оперативной памяти вкладки (extractable: false)
+    // Приватный ключ имеет extractable: false; при «Запомнить это устройство» хранится как CryptoKey в IndexedDB
     const cryptoState = {
       publicKey: null,
       privateKey: null,
+      keyFingerprint: null,
+      rememberedDevice: false,
       inactivityTimer: null
     };
 
@@ -1125,10 +1159,153 @@
       openModal("accessDeniedOverlay");
     }
 
+    // ==================== INDEXEDDB KEYSTORE (БЕЗОПАСНОЕ ЗАПОМИНАНИЕ УСТРОЙСТВА) ====================
+    function openKeyStoreDb() {
+      return new Promise((resolve, reject) => {
+        if (!window.indexedDB) {
+          reject(new Error("IndexedDB недоступна в этом браузере."));
+          return;
+        }
+        const req = indexedDB.open(KEYSTORE_DB_NAME, KEYSTORE_DB_VERSION);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(KEYSTORE_STORE_NAME)) {
+            db.createObjectStore(KEYSTORE_STORE_NAME, { keyPath: "telegram_id" });
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error || new Error("Ошибка открытия IndexedDB."));
+      });
+    }
+
+    async function saveRememberedKey(telegramId, keyFingerprint, privateKey) {
+      const db = await openKeyStoreDb();
+      try {
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction(KEYSTORE_STORE_NAME, "readwrite");
+          tx.objectStore(KEYSTORE_STORE_NAME).put({
+            telegram_id: String(telegramId),
+            key_fingerprint: keyFingerprint,
+            private_key: privateKey,
+            saved_at: Date.now()
+          });
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error || new Error("Ошибка записи ключа в IndexedDB."));
+        });
+      } finally {
+        db.close();
+      }
+    }
+
+    async function loadRememberedKey(telegramId) {
+      const db = await openKeyStoreDb();
+      try {
+        return await new Promise((resolve, reject) => {
+          const tx = db.transaction(KEYSTORE_STORE_NAME, "readonly");
+          const req = tx.objectStore(KEYSTORE_STORE_NAME).get(String(telegramId));
+          req.onsuccess = () => resolve(req.result || null);
+          req.onerror = () => reject(req.error || new Error("Ошибка чтения ключа из IndexedDB."));
+        });
+      } finally {
+        db.close();
+      }
+    }
+
+    async function deleteRememberedKey(telegramId) {
+      if (!window.indexedDB) return;
+      try {
+        const db = await openKeyStoreDb();
+        try {
+          await new Promise((resolve, reject) => {
+            const tx = db.transaction(KEYSTORE_STORE_NAME, "readwrite");
+            const store = tx.objectStore(KEYSTORE_STORE_NAME);
+            if (telegramId !== undefined && telegramId !== null) {
+              store.delete(String(telegramId));
+            } else {
+              store.clear();
+            }
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => reject(tx.error);
+          });
+        } finally {
+          db.close();
+        }
+      } catch {
+        // Игнорируем ошибки очистки, если IndexedDB недоступна
+      }
+    }
+
+    async function computeKeyFingerprint(publicKeySpkiB64) {
+      const spkiBytes = b64ToBytes(publicKeySpkiB64);
+      const digestBuf = await crypto.subtle.digest("SHA-256", spkiBytes);
+      return [...new Uint8Array(digestBuf)]
+        .map(b => b.toString(16).padStart(2, "0"))
+        .join("");
+    }
+
+    async function verifyKeyPairWorks(publicKey, privateKey) {
+      const probe = crypto.getRandomValues(new Uint8Array(16));
+      const ct = await crypto.subtle.encrypt({ name: "RSA-OAEP" }, publicKey, probe);
+      const pt = new Uint8Array(await crypto.subtle.decrypt({ name: "RSA-OAEP" }, privateKey, ct));
+      if (pt.length !== probe.length) return false;
+      for (let i = 0; i < probe.length; i++) {
+        if (pt[i] !== probe[i]) return false;
+      }
+      return true;
+    }
+
+    async function tryAutoUnlockFromIndexedDb(me, keyBundle) {
+      if (!me?.telegram_id || !keyBundle?.public_key_spki) return false;
+      const expectedFp = keyBundle.key_fingerprint || await computeKeyFingerprint(keyBundle.public_key_spki);
+      let record = null;
+      try {
+        record = await loadRememberedKey(me.telegram_id);
+      } catch {
+        return false;
+      }
+      if (!record) return false;
+
+      try {
+        if (
+          record.key_fingerprint !== expectedFp ||
+          !(record.private_key instanceof CryptoKey) ||
+          record.private_key.extractable !== false
+        ) {
+          await deleteRememberedKey(me.telegram_id);
+          return false;
+        }
+
+        const pubKey = await crypto.subtle.importKey(
+          "spki",
+          b64ToBytes(keyBundle.public_key_spki),
+          { name: "RSA-OAEP", hash: "SHA-256" },
+          false,
+          ["encrypt"]
+        );
+
+        const valid = await verifyKeyPairWorks(pubKey, record.private_key);
+        if (!valid) {
+          await deleteRememberedKey(me.telegram_id);
+          return false;
+        }
+
+        cryptoState.publicKey = pubKey;
+        cryptoState.privateKey = record.private_key;
+        cryptoState.keyFingerprint = expectedFp;
+        cryptoState.rememberedDevice = true;
+        clearTimeout(cryptoState.inactivityTimer);
+        return true;
+      } catch {
+        await deleteRememberedKey(me.telegram_id);
+        return false;
+      }
+    }
+
     // ==================== WEB CRYPTO API (ZERO-KNOWLEDGE) ====================
     function resetInactivityTimer() {
-      if (!cryptoState.privateKey) return;
       clearTimeout(cryptoState.inactivityTimer);
+      // Пока устройство запомнено, автоблокировка по таймеру неактивности отключена
+      if (!cryptoState.privateKey || cryptoState.rememberedDevice) return;
       cryptoState.inactivityTimer = setTimeout(() => {
         lockVault("Сессия заблокирована после 15 минут неактивности.");
       }, INACTIVITY_LOCK_MS);
@@ -1138,15 +1315,59 @@
       window.addEventListener(evt, resetInactivityTimer, { passive: true });
     });
 
-    function lockVault(reason = "Ключ удалён из оперативной памяти. Введите мастер-пароль для входа.") {
-      cryptoState.privateKey = null;
-      clearTimeout(cryptoState.inactivityTimer);
+    function clearDecryptedUiState() {
       closeModal("noteModal");
       closeModal("fileNoteModal");
       closeModal("previewModal");
       closeModal("searchModal");
       closeModal("storageModal");
+      closeModal("createNodeModal");
+      closeModal("logoutModal");
+
+      document.getElementById("editNodeTitle").value = "";
+      document.getElementById("editNodeBody").value = "";
+      document.getElementById("notePathLabel").textContent = "";
+      document.getElementById("fileNoteTitleInput").value = "";
+      document.getElementById("fileNotePathLabel").textContent = "";
+      document.getElementById("filesList").innerHTML = "";
+      document.getElementById("linksList").innerHTML = "";
+      document.getElementById("searchQueryInput").value = "";
+      document.getElementById("searchResults").innerHTML = "";
+      document.getElementById("previewBody").innerHTML = "";
+      if (appState.activePreviewUrl) {
+        URL.revokeObjectURL(appState.activePreviewUrl);
+        appState.activePreviewUrl = null;
+      }
+
+      appState.activeDetailNode = null;
+      appState.selectedObjectId = null;
+      appState.moveToolActive = false;
+      appState.sceneStack = [];
+      appState.rootScene.objects = [];
+      updateSceneBounds(appState.rootScene, false);
+      syncUI();
+    }
+
+    function lockVault(reason = "Ключ удалён из оперативной памяти. Введите мастер-пароль для входа.") {
+      cryptoState.privateKey = null;
+      cryptoState.publicKey = null;
+      cryptoState.keyFingerprint = null;
+      cryptoState.rememberedDevice = false;
+      clearTimeout(cryptoState.inactivityTimer);
+      clearDecryptedUiState();
       openVaultUnlockModal(reason);
+    }
+
+    async function logoutFromPalace() {
+      await deleteRememberedKey(appState.me?.telegram_id);
+      cryptoState.privateKey = null;
+      cryptoState.publicKey = null;
+      cryptoState.keyFingerprint = null;
+      cryptoState.rememberedDevice = false;
+      clearTimeout(cryptoState.inactivityTimer);
+      clearDecryptedUiState();
+      openVaultUnlockModal("Вы вышли из Дворца. Для продолжения введите мастер-пароль.");
+      showToast("Ключ удалён с устройства");
     }
 
     async function deriveKekFromPassword(password, saltBytes, iterations = PBKDF2_ITERATIONS) {
@@ -1171,7 +1392,7 @@
       );
     }
 
-    async function generateAndSetupVault(password, saveBackupOnServer) {
+    async function generateAndSetupVault(password, saveBackupOnServer, rememberDevice) {
       setLoading(true, "Генерация RSA-OAEP-3072 и PBKDF2…");
       try {
         const pair = await crypto.subtle.generateKey(
@@ -1232,9 +1453,23 @@
         };
 
         const bundle = await apiRequest("/api/v1/crypto/setup", { method: "POST", json: reqBody }, "Сохранение ключей…");
+        const fp = bundle.key_fingerprint || await computeKeyFingerprint(bundle.public_key_spki);
         appState.keyBundle = bundle;
         cryptoState.publicKey = pubKeyObj;
         cryptoState.privateKey = nonExtractablePriv;
+        cryptoState.keyFingerprint = fp;
+        cryptoState.rememberedDevice = Boolean(rememberDevice);
+
+        if (rememberDevice && appState.me?.telegram_id) {
+          try {
+            await saveRememberedKey(appState.me.telegram_id, fp, nonExtractablePriv);
+          } catch {
+            cryptoState.rememberedDevice = false;
+            showToast("Не удалось сохранить ключ в IndexedDB — включён режим только в памяти", true);
+          }
+        } else {
+          await deleteRememberedKey(appState.me?.telegram_id);
+        }
         resetInactivityTimer();
 
         if (!saveBackupOnServer) {
@@ -1255,7 +1490,7 @@
       }
     }
 
-    async function unlockVaultWithPassword(password, localBackupObj = null) {
+    async function unlockVaultWithPassword(password, localBackupObj = null, rememberDevice = false) {
       setLoading(true, "Расшифровка ключа в памяти…");
       try {
         const bundle = appState.keyBundle;
@@ -1302,8 +1537,22 @@
           ["encrypt"]
         );
 
+        const fp = bundle.key_fingerprint || await computeKeyFingerprint(bundle.public_key_spki);
         cryptoState.publicKey = pubKey;
         cryptoState.privateKey = privKey;
+        cryptoState.keyFingerprint = fp;
+        cryptoState.rememberedDevice = Boolean(rememberDevice);
+
+        if (rememberDevice && appState.me?.telegram_id) {
+          try {
+            await saveRememberedKey(appState.me.telegram_id, fp, privKey);
+          } catch {
+            cryptoState.rememberedDevice = false;
+            showToast("Не удалось сохранить ключ в IndexedDB — включён режим только в памяти", true);
+          }
+        } else {
+          await deleteRememberedKey(appState.me?.telegram_id);
+        }
         resetInactivityTimer();
       } finally {
         setLoading(false);
@@ -1557,17 +1806,18 @@
       const btn = document.getElementById("vaultSubmitBtn");
       btn.disabled = true;
       try {
+        const rememberDevice = document.getElementById("rememberDeviceCheck").checked;
         if (vaultMode === "setup") {
           const confirmPass = document.getElementById("masterPassConfirmInput").value;
           if (pass !== confirmPass) {
             throw new Error("Пароли не совпадают.");
           }
           const saveOnServer = document.getElementById("saveBackupCheck").checked;
-          await generateAndSetupVault(pass, saveOnServer);
-          showToast("Ключи созданы и защищены");
+          await generateAndSetupVault(pass, saveOnServer, rememberDevice);
+          showToast(rememberDevice ? "Ключи созданы, устройство запомнено" : "Ключи созданы и защищены");
         } else {
-          await unlockVaultWithPassword(pass, importedLocalBackup);
-          showToast("Дворец памяти разблокирован");
+          await unlockVaultWithPassword(pass, importedLocalBackup, rememberDevice);
+          showToast(rememberDevice ? "Дворец разблокирован, устройство запомнено" : "Дворец памяти разблокирован");
         }
         closeModal("vaultOverlay");
         await refreshCurrentScene();
@@ -1576,6 +1826,12 @@
         errBox.style.display = "block";
       } finally {
         btn.disabled = false;
+      }
+    });
+
+    document.getElementById("masterPassInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && vaultMode === "unlock") {
+        document.getElementById("vaultSubmitBtn").click();
       }
     });
 
@@ -1620,9 +1876,16 @@
         syncUI();
 
         if (!keyBundle.has_public_key) {
+          await deleteRememberedKey(me.telegram_id);
           openVaultSetupModal();
         } else {
-          openVaultUnlockModal();
+          const unlocked = await tryAutoUnlockFromIndexedDb(me, keyBundle);
+          if (unlocked) {
+            closeModal("vaultOverlay");
+            await refreshCurrentScene();
+          } else {
+            openVaultUnlockModal();
+          }
         }
       } catch (err) {
         if (err.status !== 403 && err.status !== 401) {
@@ -1811,7 +2074,14 @@
       showToast(appState.moveToolActive ? "Перемещение включено" : "Перемещение выключено");
     });
 
-    document.getElementById("lockToolBtn").addEventListener("click", () => lockVault());
+    document.getElementById("logoutToolBtn").addEventListener("click", () => openModal("logoutModal"));
+    document.getElementById("storageLogoutBtn").addEventListener("click", () => {
+      closeModal("storageModal");
+      openModal("logoutModal");
+    });
+    document.getElementById("confirmLogoutBtn").addEventListener("click", async () => {
+      await logoutFromPalace();
+    });
 
     function zoomBy(factor, cx = viewW / 2, cy = viewH / 2) {
       const scene = getCurrentScene();
